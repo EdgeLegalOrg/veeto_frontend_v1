@@ -6,11 +6,16 @@ import {
   CardHeader,
   Container,
   Input,
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
   Table,
 } from "reactstrap";
 import { toast } from "react-toastify";
 import BreadCrumb from "../../../../../Components/Common/BreadCrumb";
 import LoadingPage from "../../../utils/LoadingPage";
+import "../../../stylesheets/CheckListTab.css";
 import {
   API_BASE_URL,
   deleteChecklistTaskGroup,
@@ -25,6 +30,7 @@ const TaskGroupList = () => {
   const [groups, setGroups] = useState([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [filter, setFilter] = useState("");
   const [loadError, setLoadError] = useState("");
 
@@ -68,17 +74,13 @@ const TaskGroupList = () => {
     setFormOpen(true);
   };
 
-  const handleDelete = async (group) => {
-    // Tasks pointing at a deleted group fall back to the Ungrouped card rather
-    // than disappearing, so this is recoverable by reassigning them.
-    if (
-      !window.confirm(
-        `Delete the task group "${group.title}"? Its tasks will show as Ungrouped.`
-      )
-    ) {
-      return;
-    }
+  const handleDelete = (group) => {
+    setDeleteTarget(group);
+  };
 
+  const confirmDelete = async () => {
+    if (!deleteTarget || loading) return;
+    const group = deleteTarget;
     setLoading(true);
 
     try {
@@ -86,9 +88,10 @@ const TaskGroupList = () => {
 
       if (data.success) {
         toast.success("Task group deleted");
+        setDeleteTarget(null);
         await loadGroups();
       } else {
-        toast.error("Something went wrong, please try later.");
+        toast.error(data?.error?.message || "Something went wrong, please try later.");
       }
     } catch (error) {
       console.error("error", error);
@@ -225,6 +228,28 @@ const TaskGroupList = () => {
           refresh={loadGroups}
           editing={editing}
         />
+
+        <Modal
+          isOpen={!!deleteTarget}
+          toggle={loading ? undefined : () => setDeleteTarget(null)}
+          centered
+          className="workflow-task-group-delete-modal"
+        >
+          <ModalHeader toggle={loading ? undefined : () => setDeleteTarget(null)}>
+            Delete Task Group
+          </ModalHeader>
+          <ModalBody>
+            Delete the task group <strong>{deleteTarget?.title}</strong>? Its tasks will show as Ungrouped.
+          </ModalBody>
+          <ModalFooter>
+            <Button color="light" onClick={() => setDeleteTarget(null)} disabled={loading}>
+              Cancel
+            </Button>
+            <Button color="danger" onClick={confirmDelete} disabled={loading}>
+              {loading ? "Deleting..." : "Delete"}
+            </Button>
+          </ModalFooter>
+        </Modal>
 
         {loading && <LoadingPage />}
       </Container>

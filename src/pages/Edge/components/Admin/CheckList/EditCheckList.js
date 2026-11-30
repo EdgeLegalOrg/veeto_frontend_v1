@@ -740,7 +740,7 @@ const EditCheckList = (props) => {
         editing={editingGroup}
       />
 
-      <Modal isOpen={confirmDiscard} toggle={() => setConfirmDiscard(false)} centered size="sm">
+      <Modal isOpen={confirmDiscard} toggle={() => setConfirmDiscard(false)} centered className="workflow-discard-modal">
         <ModalHeader toggle={() => setConfirmDiscard(false)}>Discard unsaved changes?</ModalHeader>
         <ModalBody>You have unsaved changes to this checklist. Closing now will discard them.</ModalBody>
         <ModalFooter>

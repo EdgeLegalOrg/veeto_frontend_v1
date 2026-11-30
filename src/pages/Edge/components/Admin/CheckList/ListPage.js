@@ -3,6 +3,7 @@ import { deleteCheckList, getCheckList, getTaskList } from "../../../apis";
 import LoadingPage from "../../../utils/LoadingPage";
 import AddCheckList from "./AddCheckList";
 import "../../../stylesheets/CheckList.css";
+import "../../../stylesheets/CheckListTab.css";
 import EditCheckList from "./EditCheckList";
 import SyncChangesModal from "./SyncChangesModal";
 import { AlertPopup } from "../../customComponents/CustomComponents";
@@ -272,8 +273,16 @@ const ListPage = () => {
             </Table>
           </CardBody>
           {add && (
-            <Modal isOpen={add} toggle={() => setAdd(false)} backdrop="static" scrollable={true} size="lg" centered>
-              <ModalHeader toggle={() => setAdd(false)} className="bg-light p-3">
+            <Modal
+              isOpen={add}
+              toggle={() => setAdd(false)}
+              backdrop="static"
+              scrollable={true}
+              size="lg"
+              centered
+              className="workflow-add-checklist-modal"
+            >
+              <ModalHeader toggle={() => setAdd(false)}>
                 Add New Check List
               </ModalHeader>
               <ModalBody>
@@ -328,8 +337,16 @@ const ListPage = () => {
             </Modal>
           )}
           {deleteAlert && (
-            <Modal isOpen={deleteAlert} toggle={() => setDeleteAlert(false)} backdrop="static" scrollable={true} size="md" centered>
-              <ModalHeader toggle={() => setDeleteAlert(false)} className="bg-light p-3">
+            <Modal
+              isOpen={deleteAlert}
+              toggle={() => setDeleteAlert(false)}
+              backdrop="static"
+              scrollable={true}
+              size="md"
+              centered
+              className="workflow-delete-checklist-modal"
+            >
+              <ModalHeader toggle={() => setDeleteAlert(false)}>
                 Confirm Your Action
               </ModalHeader>
               <ModalBody>
