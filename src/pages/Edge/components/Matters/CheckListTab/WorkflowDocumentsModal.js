@@ -27,7 +27,7 @@ const prepareDownloads = (documents) => documents.map((document) => {
 });
 
 /** Selection is local to the dialog; the server preserves Admin's saved order and prepares the entire batch. */
-const WorkflowDocumentsModal = ({ task, matter, onClose }) => {
+const WorkflowDocumentsModal = ({ task, matter, onClose, initialData = null }) => {
   const [documents, setDocuments] = useState([]);
   const [checksum, setChecksum] = useState(null);
   const [selected, setSelected] = useState(new Set());
@@ -45,13 +45,19 @@ const WorkflowDocumentsModal = ({ task, matter, onClose }) => {
   }), [endpoint, sourcePreview?.kind]);
   useEffect(() => {
     const current = ++revision.current;
-    setLoading(true);
     setGenerating(false);
-    setDocuments([]);
-    setChecksum(null);
     setSelected(new Set());
     setError("");
     setTemplateErrors([]);
+    if (initialData && Array.isArray(initialData.documents)) {
+      setDocuments(initialData.documents);
+      setChecksum(initialData.checksum ?? null);
+      setLoading(false);
+      return () => { revision.current++; };
+    }
+    setLoading(true);
+    setDocuments([]);
+    setChecksum(null);
     (async () => {
       try {
         const response = await API.get(endpoint);
@@ -67,7 +73,7 @@ const WorkflowDocumentsModal = ({ task, matter, onClose }) => {
       }
     })();
     return () => { revision.current++; };
-  }, [endpoint]);
+  }, [endpoint, initialData]);
   const eligible = documents.filter(canGenerate);
   // Filtering the configured list, rather than iterating the Set, keeps Admin's order.
   const chosen = eligible.filter((link) => selected.has(documentKey(link)));

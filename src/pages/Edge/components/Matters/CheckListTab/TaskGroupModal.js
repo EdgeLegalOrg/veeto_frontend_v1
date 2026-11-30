@@ -1,446 +1,509 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
-  Card,
-  CardBody,
-  Col,
+  DropdownItem,
+  DropdownMenu,
+  DropdownToggle,
   Input,
   Modal,
   ModalBody,
   ModalHeader,
   Progress,
-  Row,
-  Spinner,
-  Table,
   UncontrolledDropdown,
-  DropdownToggle,
-  DropdownMenu,
-  DropdownItem,
 } from "reactstrap";
 import WorkflowDocumentsModal from "./WorkflowDocumentsModal";
+import TaskCommentsSection from "./TaskCommentsSection";
+import TaskLinkedDocumentsSection from "./TaskLinkedDocumentsSection";
 import { toast } from "react-toastify";
-import {
-  addTaskGroupComment,
-  API_BASE_URL,
-  fetchTaskGroupComments,
-} from "pages/Edge/apis";
-import { formatDateFunc } from "pages/Edge/utils/utilFunc";
-import {
-  ACTION_ICON,
-  ACTION_LABEL,
-  actionsFor,
-  progressColour,
-  statusMeta,
-  toDateInputValue,
-} from "./taskStatus";
+import { API_BASE_URL } from "pages/Edge/apis";
+import { checkHasPermission, formatDateFunc } from "pages/Edge/utils/utilFunc";
+import { ACTION_ICON, ACTION_LABEL, actionsFor, progressColour, statusMeta, statusOf, STATUS, toDateInputValue } from "./taskStatus";
 
-// Comments need the time as well as the date, unlike the task columns.
-const formatDateTime = (value) =>
-  formatDateFunc(value, "DD-MM-YYYY h:mm A") || "";
+const DUE_BADGE = {
+  OVERDUE: { label: "Overdue", className: "bg-danger-subtle text-danger" },
+  DUE_TODAY: { label: "Due today", className: "bg-warning-subtle text-warning" },
+  UPCOMING: { label: "Upcoming", className: "bg-info-subtle text-info" },
+  AWAITING_MATTER_DATE: { label: "Awaiting matter date", className: "bg-light text-muted" },
+};
+
+const formatDisplayDate = (task) => {
+  if (task?.dueDateValue) {
+    return task.dueDateValue.split("-").reverse().join("-");
+  }
+  return formatDateFunc(task?.dueDate) || "";
+};
+
+const formatMatterDateLabel = (field) => (field ? field.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "");
+
+const formatOffsetLabel = (dayOffset) => {
+  if (dayOffset == null) return "";
+  if (dayOffset === 0) return "On matter date";
+  const abs = Math.abs(dayOffset);
+  const unit = abs === 1 ? "day" : "days";
+  return dayOffset > 0 ? `${abs} ${unit} after` : `${abs} ${unit} before`;
+};
+
+const matchesDueFilter = (task, dueFilter) => {
+  if (dueFilter === "ALL") return true;
+  if (dueFilter === "COMPLETE") {
+    return ["COMPLETE", "NOT_APPLICABLE"].includes(task.dueState);
+  }
+  return task.dueState === dueFilter;
+};
+
+const pickNextOutstandingTask = (tasks) => {
+  const outstanding = tasks.filter((task) => ![STATUS.COMPLETE, STATUS.NOT_APPLICABLE].includes(statusOf(task)));
+  if (!outstanding.length) return null;
+
+  let earliest = null;
+  let earliestTime = Infinity;
+
+  for (const task of outstanding) {
+    const raw = task.dueDateValue || toDateInputValue(task.dueDate);
+    if (!raw) continue;
+    const parsed = Date.parse(raw);
+    if (!Number.isNaN(parsed) && parsed < earliestTime) {
+      earliestTime = parsed;
+      earliest = task;
+    }
+  }
+
+  return earliest || outstanding[0];
+};
 
 /**
- * Task group detail, laid out like the Velzon project overview: a summary header
- * with the group's icon, description and progress, then the tasks themselves,
- * then the group's comment history.
+ * Task group detail modal: compact group summary on top, independently
+ * scrolling task sidebar on the left, and selected-task detail panel (with
+ * linked documents and task-specific comments) on the right.
  */
 const TaskGroupModal = (props) => {
-  const {
-    group,
-    tasks,
-    trackerId,
-    isOpen,
-    close,
-    isArchived,
-    onStatusAction,
-    onDueDateChange,
-    matter,
-    onChanged,
-  } = props;
+  const { group, tasks = [], trackerId, isOpen, close, isArchived, onStatusAction, onDueDateChange, matter, onChanged } = props;
 
-  const [expanded, setExpanded] = useState({});
   const [documentsTask, setDocumentsTask] = useState(null);
+  const [loadedDocs, setLoadedDocs] = useState(null);
   const [dueFilter, setDueFilter] = useState("ALL");
-  const [comments, setComments] = useState([]);
-  const [newComment, setNewComment] = useState("");
-  const [savingComment, setSavingComment] = useState(false);
-  const [loadingComments, setLoadingComments] = useState(false);
-  const commentRequest = useRef(0);
+  const [selectedTaskId, setSelectedTaskId] = useState(null);
+  const itemRefs = useRef({});
+  const [draftsByTaskId, setDraftsByTaskId] = useState({});
+  const [savingByTaskId, setSavingByTaskId] = useState({});
+  const [commentRevisions, setCommentRevisions] = useState({});
+  const draftSession = useRef(0);
+  const pendingFocus = useRef(null);
+  const canWrite = !isArchived && checkHasPermission("UpdateMatter");
+  const taskNumbers = useMemo(() => new Map(tasks.map((task, index) => [task.id, index + 1])), [tasks]);
+
+  // Drafts belong to the open group, not the filtered detail panel.
+  useEffect(() => {
+    draftSession.current += 1;
+    setDraftsByTaskId({});
+    setSavingByTaskId({});
+    setCommentRevisions({});
+  }, [isOpen, group?.id, trackerId]);
 
   const groupId = group?.id ?? null;
 
-  const loadComments = useCallback(async () => {
-    const request = ++commentRequest.current;
-    // Ungrouped is synthetic and has no id to hang comments off.
-    if (!trackerId || groupId == null) {
-      setComments([]);
-      setLoadingComments(false);
-      return;
-    }
-
-    setLoadingComments(true);
-    setComments([]);
-    try {
-      const { data } = await fetchTaskGroupComments(trackerId, groupId);
-
-      if (request === commentRequest.current && data.success) {
-        setComments(data.data?.commentList || []);
-      }
-    } catch (error) {
-      if (request === commentRequest.current) console.error("error", error);
-    } finally {
-      if (request === commentRequest.current) setLoadingComments(false);
-    }
-  }, [trackerId, groupId]);
-
   useEffect(() => {
     if (isOpen) {
-      setNewComment("");
       setDueFilter("ALL");
       setDocumentsTask(null);
-      loadComments();
+      setSelectedTaskId(tasks[0]?.id ?? null);
     }
-    return () => { commentRequest.current += 1; };
-  }, [isOpen, loadComments]);
+  }, [isOpen, groupId]);
 
-  const toggleExpanded = (taskId) =>
-    setExpanded((prev) => ({ ...prev, [taskId]: !prev[taskId] }));
+  const filteredTasks = useMemo(() => tasks.filter((task) => matchesDueFilter(task, dueFilter)), [tasks, dueFilter]);
 
-  const handleAddComment = async () => {
-    if (!newComment.trim() || groupId == null) {
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!filteredTasks.length) {
+      if (selectedTaskId !== null) setSelectedTaskId(null);
       return;
     }
-
-    setSavingComment(true);
-
-    try {
-      const { data } = await addTaskGroupComment({
-        checklistTrackerId: trackerId,
-        taskGroupId: groupId,
-        comment: newComment,
-      });
-
-      if (data.success) {
-        // The server returns the whole history, so there is one source of truth
-        // rather than an optimistic local copy that can drift.
-        setComments(data.data?.commentList || []);
-        setNewComment("");
-      } else {
-        toast.error("Could not add the comment, please try later.");
-      }
-    } catch (error) {
-      console.error("error", error);
-      toast.error("Could not add the comment, please try later.");
-    } finally {
-      setSavingComment(false);
+    const stillVisible = filteredTasks.some((t) => t.id === selectedTaskId);
+    if (!stillVisible) {
+      setSelectedTaskId(filteredTasks[0].id);
     }
-  };
+  }, [isOpen, filteredTasks, selectedTaskId]);
+
+  useEffect(() => {
+    if (isOpen && pendingFocus.current === selectedTaskId) {
+      const item = itemRefs.current[selectedTaskId];
+      if (item) {
+        item.focus();
+        item.scrollIntoView({ block: "nearest" });
+        pendingFocus.current = null;
+      }
+    }
+  }, [isOpen, selectedTaskId, filteredTasks]);
+
+  const selectedTask = useMemo(() => filteredTasks.find((t) => t.id === selectedTaskId) || null, [filteredTasks, selectedTaskId]);
+
+  // Sync documentsTask with refreshed task data if open.
+  const activeDocumentsTask = useMemo(() => {
+    if (!documentsTask) return null;
+    return tasks.find((t) => t.id === documentsTask.id) || documentsTask;
+  }, [documentsTask, tasks]);
+
+  const summaryStats = useMemo(() => {
+    const overdueCount = tasks.filter((t) => t.dueState === "OVERDUE").length;
+    const dueTodayCount = tasks.filter((t) => t.dueState === "DUE_TODAY").length;
+    const nextTask = pickNextOutstandingTask(tasks);
+    return { overdueCount, dueTodayCount, nextTask };
+  }, [tasks]);
 
   if (!group) {
     return null;
   }
 
-  const renderRow = (task, label, isSubTask) => {
-    const meta = statusMeta(task);
-    const subTaskList = task.subTaskList || [];
-    const hasSubTasks = subTaskList.length > 0;
-    const isOpen = !!expanded[task.id];
+  const handleSidebarKeyDown = (event, index) => {
+    if (!filteredTasks.length) return;
+    let nextIndex = null;
+    if (event.key === "ArrowDown") {
+      nextIndex = Math.min(index + 1, filteredTasks.length - 1);
+    } else if (event.key === "ArrowUp") {
+      nextIndex = Math.max(index - 1, 0);
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = filteredTasks.length - 1;
+    }
+    if (nextIndex === null || nextIndex === index) return;
+    event.preventDefault();
+    const target = filteredTasks[nextIndex];
+    if (target) {
+      setSelectedTaskId(target.id);
+      itemRefs.current[target.id]?.focus();
+    }
+  };
+
+  const renderDueIndicator = (task) => {
+    const badge = DUE_BADGE[task.dueState];
+    const dateText = formatDisplayDate(task);
+
+    if (task.dueState === "AWAITING_MATTER_DATE") {
+      return <span className="badge bg-light text-muted">Awaiting matter date</span>;
+    }
+    if (badge) {
+      return (
+        <span className={`badge ${badge.className}`}>
+          {badge.label}
+          {dateText ? ` · ${dateText}` : ""}
+        </span>
+      );
+    }
+    if (dateText) {
+      return <span className="text-muted fs-12">{dateText}</span>;
+    }
+    return <span className="text-muted fs-12">No due date</span>;
+  };
+
+  const renderNextTaskSummary = () => {
+    const { nextTask } = summaryStats;
+    if (!nextTask) {
+      return <span className="text-muted">All tasks completed</span>;
+    }
+    const nextDate = nextTask.dueState === "AWAITING_MATTER_DATE" ? "Awaiting matter date" : formatDisplayDate(nextTask) || "No due date";
+    return (
+      <button type="button" className="btn btn-link p-0 text-start d-inline-flex align-items-center flex-wrap gap-1" onClick={() => {
+        pendingFocus.current = nextTask.id;
+        setDueFilter("ALL");
+        setSelectedTaskId(nextTask.id);
+      }}>
+        <span className="fw-semibold text-truncate workflow-next-task-title">{nextTask.taskTitle}</span>
+        <span className="text-muted fs-12">({nextDate})</span>
+      </button>
+    );
+  };
+
+  const renderDetailPanel = () => {
+    if (!selectedTask) {
+      return (
+        <div className="workflow-task-detail-empty text-center text-muted py-5">
+          <i className="ri-task-line fs-24 d-block mb-2" aria-hidden="true" />
+          {tasks.length === 0 ? "No tasks in this group." : "No tasks match this filter."}
+        </div>
+      );
+    }
+
+    const meta = statusMeta(selectedTask);
+    const hasConfiguredDate = !!selectedTask.configuration?.matterDateField;
+    const isCompletedOrNA = ["COMPLETE", "NOT_APPLICABLE"].includes(selectedTask.dueState);
+    const dueBadge =
+      selectedTask.dueState && !["NO_DUE_DATE", "AWAITING_MATTER_DATE", "COMPLETE", "NOT_APPLICABLE"].includes(selectedTask.dueState)
+        ? DUE_BADGE[selectedTask.dueState]
+        : null;
+    const offsetLabel = formatOffsetLabel(selectedTask.configuration?.dayOffset);
+    const sourceFields = { INSTRUCTION_DATE: "instructionDate", EXCHANGE_DATE: "exchangeDate", COOLING_OFF_DATE: "coolingOffDate", SETTLEMENT_DATE: "settlementDate", ADJUSTMENT_DATE: "adjustmentDate" };
+    const sourceDate = matter?.[sourceFields[selectedTask.configuration?.matterDateField]];
+    const session = draftSession.current;
+    const sourceFieldLabel = formatMatterDateLabel(selectedTask.configuration?.matterDateField);
 
     return (
-      <tr
-        key={`task-${task.id}`}
-        className={`${isSubTask ? "workflow-subtask-row" : ""} ${task.dueState === "OVERDUE" ? "workflow-overdue-row" : ""}`}
-      >
-        <td className="fw-medium">{label}</td>
-        <td>
-          <div
-            className={`d-flex align-items-center ${isSubTask ? "ps-4" : ""}`}
-          >
-            {hasSubTasks ? (
-              <button
-                type="button"
-                className="btn btn-sm btn-link p-0 me-2 text-body"
-                onClick={() => toggleExpanded(task.id)}
-                aria-label={isOpen ? "Collapse subtasks" : "Expand subtasks"}
-              >
-                <i
-                  className={
-                    isOpen ? "ri-arrow-down-s-line" : "ri-arrow-right-s-line"
-                  }
-                />
-              </button>
-            ) : (
-              <span className="d-inline-block me-2 workflow-toggle-spacer" />
-            )}
-            <div><span>{task.taskTitle}</span>{task.taskDescription && <div className="small text-muted text-wrap mt-1">{task.taskDescription}</div>}</div>
-            {!task.mandatory && (
-              <span className="fs-12 ms-2 text-muted">(optional)</span>
-            )}
+      <div className="workflow-task-detail-content">
+        <div className="d-flex flex-wrap align-items-start justify-content-between gap-2 pb-3 border-bottom">
+          <div className="flex-grow-1 min-w-0">
+            <div className="d-flex align-items-center flex-wrap gap-2 mb-1">
+              <h5 className="mb-0 fs-16">{selectedTask.taskTitle}</h5>
+              <span className={`badge ${selectedTask.mandatory ? "bg-primary-subtle text-primary" : "bg-light text-muted"}`}>
+                {selectedTask.mandatory ? "Required" : "Optional"}
+              </span>
+              <span className={`badge ${meta.badge}`}>{meta.label}</span>
+              {dueBadge && <span className={`badge ${dueBadge.className}`}>{dueBadge.label}</span>}
+            </div>
+            <p className="text-muted mb-0 fs-13">{selectedTask.taskDescription || "No description provided."}</p>
           </div>
-        </td>
-        <td>
-          <span className={`badge ${meta.badge}`}>{meta.label}</span>
-        </td>
-        <td>
-          {task.configuration?.matterDateField ? <>
-            <span>{task.dueState === "AWAITING_MATTER_DATE" ? "Awaiting matter date" : task.dueDateValue?.split("-").reverse().join("/") || "—"}</span>
-            <div className="small text-muted">{["COMPLETE", "NOT_APPLICABLE"].includes(task.dueState) ? "Recorded date" : `Follows ${task.configuration.matterDateField.toLowerCase().replaceAll("_", " ")}`}</div>
-          </> : <input type="date" className="form-control form-control-sm workflow-due-date"
-            value={task.dueDateValue ?? toDateInputValue(task.dueDate)} disabled={isArchived}
-            onChange={(e) => onDueDateChange(task, e.target.value)} />}
-          {task.dueState && !["NO_DUE_DATE", "AWAITING_MATTER_DATE", "COMPLETE", "NOT_APPLICABLE"].includes(task.dueState) && <span className={`badge mt-1 ${task.dueState === "OVERDUE" ? "bg-danger-subtle text-danger" : task.dueState === "DUE_TODAY" ? "bg-warning-subtle text-warning" : "bg-info-subtle text-info"}`}>{task.dueState === "DUE_TODAY" ? "Due today" : task.dueState === "OVERDUE" ? "Overdue" : "Upcoming"}</span>}
-        </td>
-        <td>{formatDateFunc(task.completionDate) || "-"}</td>
-        <td>{task.startedByName || "-"}</td>
-        <td>{task.completedByName || "-"}</td>
-        <td>
-          <Button size="sm" color="primary" outline onClick={() => setDocumentsTask(task)}>
-            <i className="ri-attachment-line me-1" />Documents ({task.documentLinks?.length || 0})
-          </Button>
-        </td>
-        <td className="text-end">
-          <UncontrolledDropdown>
-            <DropdownToggle
-              tag="button"
-              type="button"
-              className="btn btn-soft-secondary btn-sm"
-              disabled={isArchived}
-            >
-              <i className="ri-more-fill align-middle" />
+
+          <UncontrolledDropdown className="flex-shrink-0">
+            <DropdownToggle tag="button" type="button" className="btn btn-primary btn-sm" disabled={!canWrite}>
+              Update Status <i className="ri-arrow-down-s-line align-middle ms-1" />
             </DropdownToggle>
             <DropdownMenu className="dropdown-menu-end">
-              {actionsFor(task).map((status) => (
-                <DropdownItem
-                  key={`${task.id}-${status}`}
-                  onClick={() => onStatusAction(task, status)}
-                >
-                  <i
-                    className={`${ACTION_ICON[status]} align-bottom me-2 text-muted`}
-                  />
+              {actionsFor(selectedTask).map((status) => (
+                <DropdownItem key={`${selectedTask.id}-${status}`} onClick={() => onStatusAction(selectedTask, status)}>
+                  <i className={`${ACTION_ICON[status]} align-bottom me-2 text-muted`} />
                   {ACTION_LABEL[status]}
                 </DropdownItem>
               ))}
             </DropdownMenu>
           </UncontrolledDropdown>
-        </td>
-      </tr>
+        </div>
+
+        <div className="row g-3 py-3 border-bottom">
+          <div className={hasConfiguredDate ? "col-12" : "col-sm-6"}>
+            <div className="text-muted fs-12 text-uppercase mb-1">Due Date</div>
+            {hasConfiguredDate ? (
+              <div>
+                <div className="fw-medium fs-13">
+                  {selectedTask.dueState === "AWAITING_MATTER_DATE" ? "Awaiting matter date" : formatDisplayDate(selectedTask) || "—"}
+                </div>
+                {/* Display the server-provided due date; this breakdown never recalculates scheduling in the browser. */}
+                <div className="workflow-schedule-chain fs-12 mt-2" aria-label="Task scheduling breakdown">
+                  <span className="workflow-schedule-step bg-light">
+                    {sourceFieldLabel}: <strong>{sourceDate ? formatDateFunc(sourceDate) : "Not set"}</strong>
+                  </span>
+                  <span className="workflow-schedule-sep" aria-hidden="true">
+                    <i className="ri-arrow-right-s-line" />
+                  </span>
+                  <span className="workflow-schedule-step bg-light">
+                    {offsetLabel || "Offset not configured"}
+                  </span>
+                  <span className="workflow-schedule-sep" aria-hidden="true">
+                    <i className="ri-arrow-right-s-line" />
+                  </span>
+                  <span className="workflow-schedule-step bg-primary-subtle text-primary">
+                    {isCompletedOrNA ? "Recorded due" : "Due"}: <strong>{formatDisplayDate(selectedTask) || "Awaiting matter date"}</strong>
+                  </span>
+                </div>
+                {isCompletedOrNA && <div className="small text-muted mt-1">Recorded due date retained; the source date above is the current Matter value.</div>}
+              </div>
+            ) : (
+              <input
+                type="date"
+                className="form-control form-control-sm workflow-due-date"
+                value={selectedTask.dueDateValue ?? toDateInputValue(selectedTask.dueDate)}
+                disabled={!canWrite}
+                onChange={(e) => onDueDateChange(selectedTask, e.target.value)}
+              />
+            )}
+          </div>
+
+          <div className={hasConfiguredDate ? "col-12" : "col-sm-6"}>
+            <div className="text-muted fs-12 text-uppercase mb-1">Linked Documents</div>
+            <TaskLinkedDocumentsSection
+              key={`${matter?.id}-${selectedTask.id}`}
+              matterId={matter?.id}
+              taskId={selectedTask.id}
+              links={selectedTask.documentLinks}
+              isOpen={isOpen}
+              onLoaded={setLoadedDocs}
+            />
+            <Button
+              size="sm"
+              color="primary"
+              outline
+              onClick={() => {
+                if (!(selectedTask.documentLinks?.length > 0)) {
+                  toast.info("No documents are linked to this task.");
+                  return;
+                }
+                setDocumentsTask(selectedTask);
+              }}
+            >
+              <i className="ri-attachment-line me-1" />
+              Documents ({selectedTask.documentLinks?.length || 0})
+            </Button>
+          </div>
+
+          <div className="col-sm-6 col-md-3">
+            <div className="text-muted fs-12 text-uppercase mb-1">Started</div>
+            <div className="fs-13 fw-medium">{formatDateFunc(selectedTask.startDate) || "-"}</div>
+          </div>
+
+          <div className="col-sm-6 col-md-3">
+            <div className="text-muted fs-12 text-uppercase mb-1">Started By</div>
+            <div className="fs-13 fw-medium">{selectedTask.startedByName || "-"}</div>
+          </div>
+
+          <div className="col-sm-6 col-md-3">
+            <div className="text-muted fs-12 text-uppercase mb-1">Completed</div>
+            <div className="fs-13 fw-medium">{formatDateFunc(selectedTask.completionDate) || "-"}</div>
+          </div>
+
+          <div className="col-sm-6 col-md-3">
+            <div className="text-muted fs-12 text-uppercase mb-1">Completed By</div>
+            <div className="fs-13 fw-medium">{selectedTask.completedByName || "-"}</div>
+          </div>
+        </div>
+
+        <div className="pt-3">
+          <TaskCommentsSection key={`${trackerId}-${selectedTask.id}-${commentRevisions[selectedTask.id] || 0}`} trackerId={trackerId} taskId={selectedTask.id} isOpen={isOpen} canWrite={canWrite}
+            draft={draftsByTaskId[selectedTask.id] || ""}
+            saving={!!savingByTaskId[selectedTask.id]}
+            onSavingChange={(taskId, value) => {
+              if (session === draftSession.current) setSavingByTaskId((previous) => ({ ...previous, [taskId]: value }));
+            }}
+            onDraftChange={(taskId, value) => setDraftsByTaskId((previous) => ({ ...previous, [taskId]: value }))}
+            onSaved={(taskId, submittedDraft, refresh) => {
+              if (session !== draftSession.current) return;
+              // A save may finish after the user left and returned to this task.
+              if (refresh) setCommentRevisions((previous) => ({ ...previous, [taskId]: (previous[taskId] || 0) + 1 }));
+              setDraftsByTaskId((previous) => {
+                if (previous[taskId] !== submittedDraft) return previous;
+                const next = { ...previous };
+                delete next[taskId];
+                return next;
+              });
+            }} />
+        </div>
+      </div>
     );
   };
 
-  const renderRows = () => {
-    const rows = [];
-
-    tasks.forEach((task, i) => {
-      const matches = (item) => dueFilter === "ALL" || (dueFilter === "COMPLETE" ? ["COMPLETE", "NOT_APPLICABLE"].includes(item.dueState) : item.dueState === dueFilter);
-      const children = task.subTaskList || [];
-      if (!matches(task) && !children.some(matches)) return;
-      rows.push(renderRow(task, `${i + 1}`, false));
-
-      if ((expanded[task.id] || dueFilter !== "ALL") && task.subTaskList?.length) {
-        task.subTaskList.forEach((subTask, j) => {
-          if (dueFilter !== "ALL" && !matches(subTask)) return;
-          rows.push(renderRow(subTask, `${i + 1}.${j + 1}`, true));
-        });
-      }
-    });
-
-    return rows;
-  };
-
-  const renderedRows = renderRows();
   return (
     <>
-    <Modal
-      isOpen={isOpen}
-      toggle={close}
-      size="xl"
-      scrollable
-      className="workflow-group-modal"
-    >
-      <ModalHeader toggle={close}>{group.title}</ModalHeader>
-      <ModalBody>
-        <Card className="mb-3">
-          <CardBody>
-            <div className="d-flex align-items-start">
-              <div className="avatar-md me-3 flex-shrink-0">
-                {group.iconUrl ? (
-                  <img
-                    src={`${API_BASE_URL}${group.iconUrl}`}
-                    alt=""
-                    className="img-fluid rounded-circle"
-                  />
-                ) : (
-                  <div className="avatar-title bg-light rounded-circle fs-24 text-primary">
-                    <i className="ri-list-check-2" />
+      <Modal isOpen={isOpen} toggle={close} size="xl" className="workflow-group-modal">
+        <ModalHeader toggle={close}>{group.title}</ModalHeader>
+        <ModalBody className="workflow-group-modal-body">
+          {/* Compact top summary */}
+          <div className="workflow-group-summary border rounded p-3 mb-3">
+            <div className="d-flex align-items-baseline flex-wrap gap-2 pb-2 mb-2 border-bottom fs-13">
+              <span className="fw-semibold text-primary">Matter #{matter?.matterNumber ?? "—"}</span>
+              <span className="text-muted text-break">{matter?.letterSubject || "No matter reference provided."}</span>
+            </div>
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+              <div className="d-flex align-items-center min-w-0 flex-grow-1">
+                <div className="avatar-sm me-3 flex-shrink-0">
+                  {group.iconUrl ? (
+                    <img src={`${API_BASE_URL}${group.iconUrl}`} alt="" className="img-fluid rounded-circle" />
+                  ) : (
+                    <div className="avatar-title bg-light rounded-circle fs-20 text-primary">
+                      <i className="ri-list-check-2" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-grow-1">
+                  <div className="d-flex align-items-center flex-wrap gap-2">
+                    <h5 className="mb-0 fs-15">{group.title}</h5>
+                    <span className="badge bg-light text-body fw-semibold">
+                      {group.completedTasks}/{group.totalTasks} tasks ({group.progressPercent}%)
+                    </span>
+                    {summaryStats.overdueCount > 0 && (
+                      <span className="badge bg-danger-subtle text-danger">{summaryStats.overdueCount} overdue</span>
+                    )}
+                    {summaryStats.dueTodayCount > 0 && (
+                      <span className="badge bg-warning-subtle text-warning">{summaryStats.dueTodayCount} due today</span>
+                    )}
                   </div>
-                )}
+                  <p className="text-muted mb-0 fs-12 text-truncate">{group.description || "No description."}</p>
+                </div>
               </div>
-              <div className="flex-grow-1">
-                <h5 className="mb-1">{group.title}</h5>
-                <p className="text-muted mb-0">
-                  {group.description || "No description."}
-                </p>
+
+              <div className="workflow-group-summary-next text-md-end">
+                <div className="text-muted fs-11 text-uppercase">Next Outstanding Task</div>
+                <div className="fs-13">{renderNextTaskSummary()}</div>
               </div>
             </div>
 
-            <Row className="mt-4 g-3">
-              <Col sm={4}>
-                <p className="text-muted mb-1 fs-13 text-uppercase">
-                  Tasks Complete
-                </p>
-                <h5 className="mb-0">
-                  {group.completedTasks}/{group.totalTasks}
-                </h5>
-              </Col>
-              <Col sm={4}>
-                <p className="text-muted mb-1 fs-13 text-uppercase">
-                  Next Due Date
-                </p>
-                <h5 className="mb-0">
-                  {formatDateFunc(group.nextDueDate) || "-"}
-                </h5>
-              </Col>
-              <Col sm={4}>
-                <p className="text-muted mb-1 fs-13 text-uppercase">
-                  Not Applicable
-                </p>
-                <h5 className="mb-0">{group.notApplicableTasks}</h5>
-              </Col>
-            </Row>
-
-            <div className="mt-4">
-              <div className="d-flex justify-content-between mb-1">
-                <span className="text-muted fs-13">Progress</span>
-                <span className="fw-semibold fs-13">
-                  {group.progressPercent}%
-                </span>
-              </div>
+            <div className="mt-2">
               <Progress
                 value={group.progressPercent}
-                className="animated-progress custom-progress progress-label"
+                className="workflow-group-summary-progress"
                 barClassName={progressColour(group.progressPercent)}
               />
             </div>
-          </CardBody>
-        </Card>
+          </div>
 
-        <div className="d-flex align-items-center gap-2 mb-3"><label htmlFor="workflow-due-filter">Show tasks</label><Input id="workflow-due-filter" type="select" className="w-auto" value={dueFilter} onChange={(e) => setDueFilter(e.target.value)}><option value="ALL">All tasks</option><option value="OVERDUE">Overdue</option><option value="DUE_TODAY">Due today</option><option value="UPCOMING">Upcoming</option><option value="AWAITING_MATTER_DATE">Awaiting matter date</option><option value="COMPLETE">Completed / Not Applicable</option></Input></div>
-        <div className="table-responsive table-card workflow-task-table">
-          <Table className="align-middle table-nowrap mb-0" hover>
-            <thead className="table-light">
-              <tr>
-                <th scope="col" style={{ width: "60px" }}>
-                  #
-                </th>
-                <th scope="col">Task</th>
-                <th scope="col" style={{ width: "140px" }}>
-                  Status
-                </th>
-                <th scope="col" style={{ width: "170px" }}>
-                  Due Date
-                </th>
-                <th scope="col" style={{ width: "140px" }}>
-                  Date Completed
-                </th>
-                <th scope="col" style={{ width: "160px" }}>
-                  Started By
-                </th>
-                <th scope="col" style={{ width: "160px" }}>
-                  Completed By
-                </th>
-                <th scope="col">Documents</th>
-                <th scope="col" style={{ width: "80px" }} className="text-end">
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {renderedRows.length === 0 && (
-                <tr>
-                  <td colSpan={9} className="text-center py-4">
-                    No tasks match this filter.
-                  </td>
-                </tr>
-              )}
-              {renderedRows}
-            </tbody>
-          </Table>
-        </div>
+          {/* Responsive split workspace: left task sidebar + right detail panel */}
+          <div className="workflow-group-workspace">
+            <aside className="workflow-task-sidebar border rounded d-flex flex-column" aria-label="Tasks in group">
+              <div className="p-2 border-bottom bg-light d-flex align-items-center gap-2">
+                <label htmlFor="workflow-due-filter" className="fs-12 text-muted mb-0 flex-shrink-0">
+                  Filter
+                </label>
+                <Input id="workflow-due-filter" type="select" bsSize="sm" value={dueFilter} onChange={(e) => setDueFilter(e.target.value)}>
+                  <option value="ALL">All tasks ({tasks.length})</option>
+                  <option value="OVERDUE">Overdue</option>
+                  <option value="DUE_TODAY">Due today</option>
+                  <option value="UPCOMING">Upcoming</option>
+                  <option value="AWAITING_MATTER_DATE">Awaiting matter date</option>
+                  <option value="COMPLETE">Completed / Not Applicable</option>
+                </Input>
+              </div>
 
-        <Card className="mt-3 mb-0">
-          <CardBody>
-            <h5 className="fs-15 mb-3">Comments</h5>
-
-            {groupId == null ? (
-              <p className="text-muted mb-0 fs-13">
-                Comments are not available for ungrouped tasks.
-              </p>
-            ) : (
-              <>
-                {loadingComments && (
-                  <div className="d-flex align-items-center gap-2 text-muted mb-3" role="status" aria-live="polite">
-                    <Spinner size="sm" aria-hidden="true" />
-                    Loading comments…
-                  </div>
+              <div className="workflow-task-sidebar-list" role="listbox" aria-label="Group tasks">
+                {filteredTasks.length === 0 ? (
+                  <div className="p-3 text-center text-muted fs-13">No tasks match this filter.</div>
+                ) : (
+                  filteredTasks.map((task, index) => {
+                    const meta = statusMeta(task);
+                    const isSelected = task.id === selectedTask?.id;
+                    return (
+                      <button
+                        key={`sidebar-task-${task.id}`}
+                        ref={(el) => {
+                          itemRefs.current[task.id] = el;
+                        }}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        tabIndex={isSelected ? 0 : -1}
+                        className={`workflow-task-sidebar-item ${isSelected ? "is-selected" : ""} ${
+                          task.dueState === "OVERDUE" ? "is-overdue" : ""
+                        }`}
+                        onClick={() => setSelectedTaskId(task.id)}
+                        onKeyDown={(e) => handleSidebarKeyDown(e, index)}
+                      >
+                        <div className="d-flex align-items-start justify-content-between gap-2 mb-1">
+                          <span className="fw-medium fs-13 text-start workflow-task-sidebar-title">
+                            {taskNumbers.get(task.id)}. {task.taskTitle}
+                          </span>
+                        </div>
+                        <div className="d-flex align-items-center justify-content-between flex-wrap gap-1">
+                          <span className={`badge ${meta.badge}`}>{meta.label}</span>
+                          {renderDueIndicator(task)}
+                        </div>
+                      </button>
+                    );
+                  })
                 )}
-                {!loadingComments && comments.length === 0 && (
-                  <p className="text-muted fs-13">No comments yet.</p>
-                )}
+              </div>
+            </aside>
 
-                {comments.map((entry) => (
-                  <div
-                    key={`comment-${entry.id}`}
-                    className="d-flex mb-3 workflow-comment"
-                  >
-                    <div className="avatar-xs me-3 flex-shrink-0">
-                      <div className="avatar-title bg-light rounded-circle text-primary fs-14">
-                        <i className="ri-user-3-line" />
-                      </div>
-                    </div>
-                    <div className="flex-grow-1">
-                      <div className="d-flex align-items-center flex-wrap gap-2">
-                        <span className="fw-semibold fs-13">
-                          {entry.staffName || "Unknown user"}
-                        </span>
-                        <span className="text-muted fs-12">
-                          {formatDateTime(entry.createdAt)}
-                        </span>
-                      </div>
-                      {/* Preserve the author's line breaks. */}
-                      <p className="text-muted mb-0 fs-13 workflow-comment-body">
-                        {entry.comment}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+            <section className="workflow-task-detail border rounded p-3" aria-label="Selected task details">
+              {renderDetailPanel()}
+            </section>
+          </div>
+        </ModalBody>
+      </Modal>
 
-                <div className="mt-3">
-                  <Input
-                    type="textarea"
-                    rows={3}
-                    maxLength={4000}
-                    placeholder="Add a comment..."
-                    value={newComment}
-                    disabled={isArchived || savingComment || loadingComments}
-                    onChange={(e) => setNewComment(e.target.value)}
-                  />
-                  <div className="text-end mt-2">
-                    <Button
-                      color="primary"
-                      size="sm"
-                      disabled={isArchived || savingComment || loadingComments || !newComment.trim()}
-                      onClick={handleAddComment}
-                    >
-                      {savingComment ? <><Spinner size="sm" className="me-1" aria-hidden="true" />Adding...</> : "Add Comment"}
-                    </Button>
-                  </div>
-                </div>
-              </>
-            )}
-          </CardBody>
-        </Card>
-      </ModalBody>
-    </Modal>
-    {documentsTask && matter && <WorkflowDocumentsModal task={documentsTask} matter={matter} onClose={() => setDocumentsTask(null)} onChanged={onChanged} />}
+      {activeDocumentsTask && matter && (
+        <WorkflowDocumentsModal
+          task={activeDocumentsTask}
+          matter={matter}
+          initialData={loadedDocs?.taskId === activeDocumentsTask.id ? loadedDocs : null}
+          onClose={() => setDocumentsTask(null)}
+          onChanged={onChanged}
+        />
+      )}
     </>
   );
 };

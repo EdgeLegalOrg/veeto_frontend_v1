@@ -1366,6 +1366,20 @@ export const addTaskGroupComment = (formData) =>
     data: formData,
   });
 
+// Task-specific comments, per matter task instance ------------------------
+
+export const fetchTaskComments = (trackerId, taskId, options = {}) =>
+  API.get(
+    `/api/matter/checklist/${trackerId}/task/${taskId}/comment?requestId=${uuidv1()}`,
+    options
+  );
+
+export const addTaskComment = (trackerId, taskId, comment) =>
+  API.post(`/api/matter/checklist/${trackerId}/task/${taskId}/comment`, {
+    requestId: uuidv1(),
+    data: { comment },
+  });
+
 // Feedback (post-migration review)
 // The respondent is taken from the JWT on the server, so nothing here sends a
 // username - and nothing here could change whose name a response carries.
