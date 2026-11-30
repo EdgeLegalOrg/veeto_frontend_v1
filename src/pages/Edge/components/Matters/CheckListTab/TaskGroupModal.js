@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
+  Dropdown,
   DropdownItem,
   DropdownMenu,
   DropdownToggle,
-  Input,
   Modal,
   ModalBody,
   ModalHeader,
@@ -82,6 +82,7 @@ const TaskGroupModal = (props) => {
   const [documentsTask, setDocumentsTask] = useState(null);
   const [loadedDocs, setLoadedDocs] = useState(null);
   const [dueFilter, setDueFilter] = useState("ALL");
+  const [filterOpen, setFilterOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const itemRefs = useRef({});
   const [draftsByTaskId, setDraftsByTaskId] = useState({});
@@ -439,14 +440,53 @@ const TaskGroupModal = (props) => {
                 <label htmlFor="workflow-due-filter" className="fs-12 text-muted mb-0 flex-shrink-0">
                   Filter
                 </label>
-                <Input id="workflow-due-filter" type="select" bsSize="sm" value={dueFilter} onChange={(e) => setDueFilter(e.target.value)}>
-                  <option value="ALL">All tasks ({tasks.length})</option>
-                  <option value="OVERDUE">Overdue</option>
-                  <option value="DUE_TODAY">Due today</option>
-                  <option value="UPCOMING">Upcoming</option>
-                  <option value="AWAITING_MATTER_DATE">Awaiting matter date</option>
-                  <option value="COMPLETE">Completed / Not Applicable</option>
-                </Input>
+                <Dropdown isOpen={filterOpen} toggle={() => setFilterOpen((prev) => !prev)} className="flex-grow-1 min-w-0">
+                  <DropdownToggle
+                    id="workflow-due-filter"
+                    tag="button"
+                    type="button"
+                    className="btn btn-sm border w-100 d-flex align-items-center justify-content-between gap-2 text-body"
+                    style={{ backgroundColor: "var(--vz-secondary-bg, #fff)" }}
+                  >
+                    <span className="text-truncate">
+                      {[
+                        ["ALL", `All tasks (${tasks.length})`],
+                        ["OVERDUE", "Overdue"],
+                        ["DUE_TODAY", "Due today"],
+                        ["UPCOMING", "Upcoming"],
+                        ["AWAITING_MATTER_DATE", "Awaiting matter date"],
+                        ["COMPLETE", "Completed / Not Applicable"],
+                      ].find(([value]) => value === dueFilter)?.[1] || `All tasks (${tasks.length})`}
+                    </span>
+                    <i className="ri-arrow-down-s-line fs-14 flex-shrink-0 text-muted" aria-hidden="true" />
+                  </DropdownToggle>
+                  <DropdownMenu
+                    className="shadow-sm border"
+                    style={{ width: "100%", minWidth: "100%" }}
+                  >
+                    {[
+                      ["ALL", `All tasks (${tasks.length})`],
+                      ["OVERDUE", "Overdue"],
+                      ["DUE_TODAY", "Due today"],
+                      ["UPCOMING", "Upcoming"],
+                      ["AWAITING_MATTER_DATE", "Awaiting matter date"],
+                      ["COMPLETE", "Completed / Not Applicable"],
+                    ].map(([value, label]) => {
+                      const active = dueFilter === value;
+                      return (
+                        <DropdownItem
+                          key={value}
+                          active={active}
+                          onClick={() => setDueFilter(value)}
+                          className="d-flex align-items-center justify-content-between gap-2 fs-13"
+                        >
+                          <span className="text-truncate">{label}</span>
+                          {active && <i className="ri-check-line fs-15 flex-shrink-0" aria-hidden="true" />}
+                        </DropdownItem>
+                      );
+                    })}
+                  </DropdownMenu>
+                </Dropdown>
               </div>
 
               <div className="workflow-task-sidebar-list" role="listbox" aria-label="Group tasks">

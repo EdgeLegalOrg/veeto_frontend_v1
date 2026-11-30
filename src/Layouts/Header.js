@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Dropdown, DropdownMenu, DropdownToggle, Form, Input } from "reactstrap";
+import { Dropdown, DropdownItem, DropdownMenu, DropdownToggle, Form, Input, Spinner } from "reactstrap";
 import { v1 as uuidv1 } from "uuid";
 import { siteChange } from "../pages/Edge/apis";
 import { removeAllStorage } from "../pages/Edge/utils/utilFunc";
@@ -33,6 +33,8 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }) => {
   const [search, setSearch] = useState(false);
   const [siteList, setSiteList] = useState([]);
   const [selectedSiteId, setSelectedSiteId] = useState("");
+  const [siteDropdownOpen, setSiteDropdownOpen] = useState(false);
+  const [switchingSite, setSwitchingSite] = useState(false);
 
   const updateActiveSiteDisplay = () => {
     try {
@@ -59,11 +61,14 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }) => {
     }
   };
 
-  const handleHeaderSiteChange = async (e) => {
-    const newSiteId = parseInt(e.target.value, 10);
-    const targetSite = siteList.find((s) => s.siteId === newSiteId);
-    if (!targetSite) return;
+  const handleHeaderSiteSelect = async (targetSite) => {
+    if (!targetSite || switchingSite) return;
+    if (String(targetSite.siteId) === String(selectedSiteId)) {
+      setSiteDropdownOpen(false);
+      return;
+    }
 
+    setSwitchingSite(true);
     try {
       await siteChange({
         requestId: uuidv1(),
@@ -76,6 +81,7 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }) => {
       window.location.href = "/home/matters";
     } catch (error) {
       console.error("Error changing site:", error);
+      setSwitchingSite(false);
     }
   };
 
@@ -234,30 +240,57 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }) => {
 
               {/* Active Site Selection Dropdown */}
               {siteList && siteList.length > 0 ? (
-                <div className="active-site-badge d-flex align-items-center me-3 px-2 py-1 bg-light border rounded">
-                  <i className="ri-building-line text-primary me-1 fs-15" style={{ flexShrink: 0 }}></i>
-                  <Input
-                    type="select"
-                    name="headerSiteSelect"
-                    className="form-select form-select-sm border-0 bg-transparent fw-semibold text-primary fs-13 cursor-pointer py-0"
-                    style={{
-                      boxShadow: "none",
-                      width: "auto",
-                      minWidth: "120px",
-                      paddingLeft: "4px",
-                      paddingRight: "26px",
-                      backgroundPosition: "right 6px center",
-                    }}
-                    value={selectedSiteId}
-                    onChange={handleHeaderSiteChange}
+                <Dropdown
+                  isOpen={siteDropdownOpen}
+                  toggle={() => {
+                    if (!switchingSite) setSiteDropdownOpen((prev) => !prev);
+                  }}
+                  className="ms-1 me-2 header-item"
+                >
+                  <DropdownToggle
+                    tag="button"
+                    type="button"
+                    className="btn btn-light btn-sm d-flex align-items-center justify-content-between gap-2 border px-3 py-1 text-primary fw-semibold"
+                    style={{ minWidth: "180px" }}
+                    disabled={switchingSite}
+                    aria-label="Switch active site"
                   >
-                    {siteList.map((site) => (
-                      <option key={site.siteId} value={site.siteId} style={{ color: "#333" }}>
-                        {site.siteName}
-                      </option>
-                    ))}
-                  </Input>
-                </div>
+                    <span className="d-flex align-items-center gap-2 min-w-0">
+                      {switchingSite ? (
+                        <Spinner size="sm" aria-hidden="true" />
+                      ) : (
+                        <i className="ri-building-line fs-15 flex-shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="text-truncate" style={{ maxWidth: "240px" }}>
+                        {siteList.find((s) => String(s.siteId) === String(selectedSiteId))?.siteName || "Select Site"}
+                      </span>
+                    </span>
+                    <i className="ri-arrow-down-s-line fs-14 flex-shrink-0 text-muted" aria-hidden="true" />
+                  </DropdownToggle>
+                  <DropdownMenu
+                    end
+                    className="shadow-sm border"
+                    style={{ minWidth: "260px", maxHeight: "280px", overflowY: "auto" }}
+                  >
+                    <DropdownItem header className="fs-11 text-uppercase text-muted">
+                      Switch Office / Site
+                    </DropdownItem>
+                    {siteList.map((site) => {
+                      const isActive = String(site.siteId) === String(selectedSiteId);
+                      return (
+                        <DropdownItem
+                          key={site.siteId}
+                          active={isActive}
+                          onClick={() => handleHeaderSiteSelect(site)}
+                          className="d-flex align-items-center justify-content-between gap-2 fs-13"
+                        >
+                          <span className="text-truncate">{site.siteName}</span>
+                          {isActive && <i className="ri-check-line fs-15 flex-shrink-0" aria-hidden="true" />}
+                        </DropdownItem>
+                      );
+                    })}
+                  </DropdownMenu>
+                </Dropdown>
               ) : null}
 
               {/* ProfileDropdown */}

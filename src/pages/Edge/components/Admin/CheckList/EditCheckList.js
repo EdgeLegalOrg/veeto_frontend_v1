@@ -7,6 +7,7 @@ import TaskGroupForm from "../TaskGroups/TaskGroupForm";
 import { useTaskGroups } from "./TaskGroupSelect";
 import WorkflowSortableList, { WorkflowDragHandle, reorderWorkflowItems } from "./WorkflowSortableList";
 import {
+  SelectDropdown,
   WorkflowTaskSettingsForm,
   createTaskSettingsDraft,
   useWorkflowDocumentsLibrary,
@@ -482,20 +483,17 @@ const EditCheckList = (props) => {
             <div key={refreshKey} className="workflow-group-workspace">
               <aside className="workflow-task-sidebar border rounded d-flex flex-column" aria-label="Checklist task groups">
                 <div className="p-2 border-bottom bg-light d-flex align-items-center gap-2">
-                  <Input
-                    type="select"
-                    bsSize="sm"
-                    value={addGroupId}
-                    onChange={(e) => setAddGroupId(e.target.value)}
-                    aria-label="Select task group to add"
-                  >
-                    <option value="">Add a task group...</option>
-                    {unusedGroups.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.title}
-                      </option>
-                    ))}
-                  </Input>
+                  <div className="flex-grow-1 min-w-0">
+                    <SelectDropdown
+                      ariaLabel="Select task group to add"
+                      size="sm"
+                      value={addGroupId}
+                      placeholder="Add a task group..."
+                      disabled={loading}
+                      options={unusedGroups.map((g) => ({ value: String(g.id), label: g.title }))}
+                      onChange={(val) => setAddGroupId(val)}
+                    />
+                  </div>
                   <Button color="primary" outline size="sm" className="flex-shrink-0" onClick={handleAddGroup} disabled={!addGroupId}>
                     Add Group
                   </Button>
@@ -662,19 +660,18 @@ const EditCheckList = (props) => {
                         <label className="form-label" htmlFor="edit-checklist-task-group">
                           Task group
                         </label>
-                        <Input
+                        <SelectDropdown
                           id="edit-checklist-task-group"
-                          type="select"
                           value={selectedTask.taskGroupId ?? UNGROUPED}
-                          onChange={(e) => handleMoveTask(selectedTask, e.target.value)}
-                        >
-                          {taskGroups.map((g) => (
-                            <option key={g.id} value={g.id}>
-                              {g.title}
-                            </option>
-                          ))}
-                          {(selectedTask.taskGroupId ?? UNGROUPED) === UNGROUPED && <option value={UNGROUPED}>Ungrouped</option>}
-                        </Input>
+                          disabled={loading}
+                          options={[
+                            ...taskGroups.map((g) => ({ value: g.id, label: g.title })),
+                            ...((selectedTask.taskGroupId ?? UNGROUPED) === UNGROUPED
+                              ? [{ value: UNGROUPED, label: "Ungrouped" }]
+                              : []),
+                          ]}
+                          onChange={(val) => handleMoveTask(selectedTask, val)}
+                        />
                       </div>
 
                       <div className="col-12">

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Button, Input, Modal, ModalBody, ModalFooter, ModalHeader } from "reactstrap";
+import React, { useEffect, useRef, useState } from "react";
+import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownToggle, Input, Modal, ModalBody, ModalFooter, ModalHeader } from "reactstrap";
 import { API } from "../../../apis";
 import { listWorkflowDocuments } from "../../../../AdminPortal/adminPortalApi";
 import "../../../stylesheets/CheckListTab.css";
@@ -52,6 +52,80 @@ const normalizeDayInput = (value, allowNegative = false) => {
   const pattern = allowNegative ? /^-?\d{0,5}$/ : /^\d{0,5}$/;
   if (!pattern.test(value)) return null;
   return value.replace(/^(-?)0+(?=\d)/, "$1");
+};
+
+/** Custom Reactstrap dropdown matching the workflow/header select style. */
+export const SelectDropdown = ({
+  id,
+  ariaLabel,
+  value,
+  options,
+  placeholder = "Select...",
+  size,
+  disabled = false,
+  container,
+  onChange,
+}) => {
+  const [open, setOpen] = useState(false);
+  const toggleRef = useRef(null);
+  const selectedOption = options.find((opt) => String(opt.value) === String(value));
+  const menuWidth =
+    container && toggleRef.current ? `${toggleRef.current.getBoundingClientRect().width}px` : "100%";
+
+  return (
+    <Dropdown isOpen={open} toggle={() => !disabled && setOpen((prev) => !prev)} className="w-100">
+      <DropdownToggle
+        innerRef={toggleRef}
+        id={id}
+        tag="button"
+        type="button"
+        aria-label={ariaLabel}
+        disabled={disabled}
+        className={`btn ${size === "sm" ? "btn-sm" : ""} border w-100 d-flex align-items-center justify-content-between gap-2 text-body`}
+        style={{ backgroundColor: "var(--vz-secondary-bg, #fff)" }}
+      >
+        <span className={`text-truncate ${!selectedOption ? "text-muted" : ""}`}>
+          {selectedOption ? selectedOption.label : placeholder}
+        </span>
+        <i className="ri-arrow-down-s-line fs-14 flex-shrink-0 text-muted" aria-hidden="true" />
+      </DropdownToggle>
+      <DropdownMenu
+        container={container}
+        strategy={container ? "fixed" : undefined}
+        className="shadow-sm border"
+        style={{
+          width: menuWidth,
+          minWidth: menuWidth,
+          maxHeight: "240px",
+          overflowY: "auto",
+          overflowX: "auto",
+          zIndex: container ? 1060 : undefined,
+        }}
+      >
+        {options.length === 0 ? (
+          <DropdownItem disabled className="text-muted fs-13">
+            No options available
+          </DropdownItem>
+        ) : (
+          options.map((opt) => {
+            const active = String(opt.value) === String(value);
+            return (
+              <DropdownItem
+                key={String(opt.value)}
+                active={active}
+                onClick={() => onChange(opt.value)}
+                className="d-flex align-items-center justify-content-between gap-2 fs-13"
+                style={{ minWidth: "100%", width: "max-content" }}
+              >
+                <span>{opt.label}</span>
+                {active && <i className="ri-check-line fs-15 flex-shrink-0" aria-hidden="true" />}
+              </DropdownItem>
+            );
+          })
+        )}
+      </DropdownMenu>
+    </Dropdown>
+  );
 };
 
 export const createTaskSettingsDraft = (task) => ({
@@ -208,20 +282,17 @@ export const WorkflowTaskSettingsForm = ({
       )}
       <div className="row g-3">
         <div className="col-12">
-          <label className="form-label">Due date based on</label>
-          <Input
-            type="select"
+          <label className="form-label" htmlFor="workflow-task-due-basis">Due date based on</label>
+          <SelectDropdown
+            id="workflow-task-due-basis"
             value={config.matterDateField || ""}
             disabled={disabled}
-            onChange={(e) => change("matterDateField", e.target.value)}
-          >
-            <option value="">Manual due date</option>
-            {MATTER_DATE_OPTIONS.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Input>
+            options={[
+              { value: "", label: "Manual due date" },
+              ...MATTER_DATE_OPTIONS.map(([value, label]) => ({ value, label })),
+            ]}
+            onChange={(val) => change("matterDateField", val)}
+          />
         </div>
         {config.matterDateField && (
           <>
@@ -241,16 +312,17 @@ export const WorkflowTaskSettingsForm = ({
               />
             </div>
             <div className="col-md-6">
-              <label className="form-label">Relative to Matter date</label>
-              <Input
-                type="select"
+              <label className="form-label" htmlFor="workflow-task-direction">Relative to Matter date</label>
+              <SelectDropdown
+                id="workflow-task-direction"
                 value={direction}
                 disabled={disabled}
-                onChange={(e) => updateDraft((prev) => ({ ...prev, direction: e.target.value }))}
-              >
-                <option value="BEFORE">Before</option>
-                <option value="AFTER">After</option>
-              </Input>
+                options={[
+                  { value: "BEFORE", label: "Before" },
+                  { value: "AFTER", label: "After" },
+                ]}
+                onChange={(val) => updateDraft((prev) => ({ ...prev, direction: val }))}
+              />
             </div>
             <div className="col-12 small text-muted">
               Unfinished tasks follow changes to this Matter date. A missing date shows “Awaiting matter date”.
@@ -285,19 +357,14 @@ export const WorkflowTaskSettingsForm = ({
               <small className="text-muted">Zero: on the due date. Positive: before. Negative: after.</small>
             </div>
             <div className="col-md-6">
-              <label className="form-label">Issue alert</label>
-              <Input
-                type="select"
+              <label className="form-label" htmlFor="workflow-task-delivery">Issue alert</label>
+              <SelectDropdown
+                id="workflow-task-delivery"
                 value={config.reminderDelivery}
                 disabled={disabled}
-                onChange={(e) => change("reminderDelivery", e.target.value)}
-              >
-                {DELIVERY.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Input>
+                options={DELIVERY.map(([value, label]) => ({ value, label }))}
+                onChange={(val) => change("reminderDelivery", val)}
+              />
             </div>
             <div className="col-12">
               <label className="form-label d-block">Send to</label>

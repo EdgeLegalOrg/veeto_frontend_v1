@@ -15,14 +15,10 @@ import {
   Container,
   Button,
   Table,
-  Input,
 } from "reactstrap";
 import BreadCrumb from "../../../../../Components/Common/BreadCrumb";
 import { toast } from "react-toastify";
-import {
-  TextInputField,
-  CustomDropDown,
-} from "pages/Edge/components/InputField";
+import { SelectDropdown } from "../CheckList/WorkflowTaskSettings";
 
 const initialFilter = {
   type: "",
@@ -290,59 +286,49 @@ const LinkedList = (props) => {
               <thead className="mb-2 bg-light">
                 <tr>
                   <th>
-                    <p className="mb-0">Matter Type</p>
-                    <Input
-                      type="select"
-                      name="type"
+                    <p className="mb-1">Matter Type</p>
+                    <SelectDropdown
+                      ariaLabel="Filter by Matter Type"
+                      container="body"
+                      size="sm"
                       value={filterInput.type}
-                      onChange={handleChangeType}
-                    >
-                      <option value="">All</option>
-                      {filteredOption?.type?.map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.display}
-                        </option>
-                      ))}
-                    </Input>
+                      options={[
+                        { value: "", label: "All" },
+                        ...(filteredOption?.type || []).map((t) => ({ value: t.value, label: t.display })),
+                      ]}
+                      onChange={(val) => handleChangeType({ target: { name: "type", value: val } })}
+                    />
                   </th>
                   <th>
-                    <p className="mb-0">Matter Subtype</p>
-                    <Input
-                      type="select"
-                      name="subType"
+                    <p className="mb-1">Matter Subtype</p>
+                    <SelectDropdown
+                      ariaLabel="Filter by Matter Subtype"
+                      container="body"
+                      size="sm"
                       value={filterInput.subType}
-                      onChange={handleChangeType}
                       disabled={filteredOption?.subType?.length === 0}
-                    >
-                      <option value="">All</option>
-                      {filteredOption?.subType?.map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.display}
-                        </option>
-                      ))}
-                    </Input>
+                      options={[
+                        { value: "", label: "All" },
+                        ...(filteredOption?.subType || []).map((t) => ({ value: t.value, label: t.display })),
+                      ]}
+                      onChange={(val) => handleChangeType({ target: { name: "subType", value: val } })}
+                    />
                   </th>
                   <th>
-                    <p className="mb-0">Checklist Template</p>
-                    <Input
-                      type="select"
-                      name="checklistTemplateId"
+                    <p className="mb-1">Checklist Template</p>
+                    <SelectDropdown
+                      ariaLabel="Filter by Checklist Template"
+                      container="body"
+                      size="sm"
                       value={filterInput.checklistTemplateId}
-                      onChange={handleChangeType}
-                    >
-                      <option value="">All</option>
-                      {checkList?.map((t) => {
-                        if (t.value !== null) {
-                          return (
-                            <option key={t.value} value={t.value}>
-                              {t.display}
-                            </option>
-                          );
-                        } else {
-                          return <></>;
-                        }
-                      })}
-                    </Input>
+                      options={[
+                        { value: "", label: "All" },
+                        ...(checkList || [])
+                          .filter((t) => t.value !== null)
+                          .map((t) => ({ value: t.value, label: t.display })),
+                      ]}
+                      onChange={(val) => handleChangeType({ target: { name: "checklistTemplateId", value: val } })}
+                    />
                   </th>
                 </tr>
               </thead>
@@ -356,23 +342,19 @@ const LinkedList = (props) => {
                       <p className="mb-0">{data.subTypeDisplay}</p>
                     </td>
                     <td>
-                      <CustomDropDown
-                        name="checklistTemplateId"
-                        label="Checklist Template"
-                        optionStyles={{ maxHeight: "200px" }}
-                        value={findDisplayname(
-                          checkList,
-                          data.checklistTemplateId
-                        )}
-                        optionArray={checkList}
-                        details={formData}
-                        onSelectFunc={(val) => handleSelect(data, val, i)}
-                        selected={data.checklistTemplateId}
-                        fieldVal={findDisplayname(
-                          checkList,
-                          data.checklistTemplateId
-                        )}
-                        maxLength={null}
+                      <SelectDropdown
+                        ariaLabel={`Checklist template for ${data.typeDisplay} - ${data.subTypeDisplay}`}
+                        size="sm"
+                        container="body"
+                        value={data.checklistTemplateId ?? ""}
+                        placeholder="Select checklist..."
+                        options={(checkList || []).map((t) => ({
+                          value: t.value ?? "",
+                          label: t.display,
+                        }))}
+                        onChange={(val) =>
+                          handleSelect(data, { value: val === "" ? null : val }, i)
+                        }
                       />
                     </td>
                   </tr>
