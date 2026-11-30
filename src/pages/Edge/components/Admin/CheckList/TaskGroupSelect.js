@@ -1,42 +1,45 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Input } from "reactstrap";
 import { fetchChecklistTaskGroups } from "pages/Edge/apis";
 
 /**
- * Loads the company's workflow task groups once for a checklist template screen.
+ * Loads the company's workflow task groups for a checklist template screen
+ * and exposes a refresh callback when a group is edited in place.
  *
  * Shared by Add and Edit so the picker behaves the same on both.
  */
 export const useTaskGroups = () => {
   const [taskGroups, setTaskGroups] = useState([]);
   const [loading, setLoading] = useState(true);
+  const requestRef = useRef(0);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const load = async () => {
-      try {
-        const { data } = await fetchChecklistTaskGroups();
-
-        if (!cancelled && data.success) {
-          setTaskGroups(data.data?.taskGroupList || []);
-        }
-      } catch (error) {
-        // The picker degrades to "Default group" rather than blocking the screen.
-        console.error("error", error);
-      } finally {
-        if (!cancelled) setLoading(false);
+  const refresh = useCallback(async () => {
+    const requestId = ++requestRef.current;
+    try {
+      const { data } = await fetchChecklistTaskGroups();
+      if (requestId === requestRef.current && data.success) {
+        setTaskGroups(data.data?.taskGroupList || []);
       }
-    };
-
-    load();
-
-    return () => {
-      cancelled = true;
-    };
+    } catch (error) {
+      // The picker degrades to "Default group" rather than blocking the screen.
+      if (requestId === requestRef.current) {
+        console.error("error", error);
+      }
+    } finally {
+      if (requestId === requestRef.current) {
+        setLoading(false);
+      }
+    }
   }, []);
 
-  return { taskGroups, loading };
+  useEffect(() => {
+    refresh();
+    return () => {
+      requestRef.current += 1;
+    };
+  }, [refresh]);
+
+  return { taskGroups, loading, refresh };
 };
 
 /**

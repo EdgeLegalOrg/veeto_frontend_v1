@@ -7,19 +7,7 @@ import EditCheckList from "./EditCheckList";
 import SyncChangesModal from "./SyncChangesModal";
 import { AlertPopup } from "../../customComponents/CustomComponents";
 import { toast } from "react-toastify";
-import {
-  Card,
-  CardBody,
-  CardHeader,
-  Container,
-  Button,
-  Table,
-  Input,
-  Modal,
-  ModalBody,
-  ModalHeader,
-  Spinner,
-} from "reactstrap";
+import { Card, CardBody, CardHeader, Container, Button, Table, Input, Modal, ModalBody, ModalHeader, Spinner } from "reactstrap";
 import BreadCrumb from "../../../../../Components/Common/BreadCrumb";
 
 const ListPage = () => {
@@ -155,10 +143,7 @@ const ListPage = () => {
     } else if (selectedIndex === selectedList?.length - 1) {
       newSelectedId = newSelectedId.concat(selectedList.slice(0, -1));
     } else {
-      newSelectedId = newSelectedId.concat(
-        selectedList.slice(0, selectedIndex),
-        selectedList.slice(selectedIndex + 1)
-      );
+      newSelectedId = newSelectedId.concat(selectedList.slice(0, selectedIndex), selectedList.slice(selectedIndex + 1));
     }
     if (newSelectedId?.length === 1) {
       let data = checkList.filter((a) => a.id === newSelectedId[0]);
@@ -184,9 +169,7 @@ const ListPage = () => {
           setSelectedList([]);
         }, 10);
       } else {
-        let msg = data?.error?.message
-          ? data.error.message
-          : "Something went wrong please try later.";
+        let msg = data?.error?.message ? data.error.message : "Something went wrong please try later.";
         toast.error(msg);
       }
       setLoading(false);
@@ -211,24 +194,12 @@ const ListPage = () => {
         <Card>
           <CardHeader>
             <div className="d-flex align-items-center justify-content-between mx-2">
-              <h5 className="card-title mb-3 mb-md-0 flex-grow-1">
-                Check List
-              </h5>
+              <h5 className="card-title mb-3 mb-md-0 flex-grow-1">Check List</h5>
               <div className="d-flex align-items-center">
-                <Button
-                  className="d-flex mx-1"
-                  disabled={listLoading || loading}
-                  onClick={openAddForm}
-                  color="success"
-                >
+                <Button className="d-flex mx-1" disabled={listLoading || loading} onClick={openAddForm} color="success">
                   <span className="plusdiv">+</span> Add
                 </Button>
-                <Button
-                  className="d-flex mx-1"
-                  disabled={listLoading || loading}
-                  onClick={handleEdit}
-                  color="warning"
-                >
+                <Button className="d-flex mx-1" disabled={listLoading || loading} onClick={handleEdit} color="warning">
                   Edit
                 </Button>
                 <Button
@@ -240,12 +211,7 @@ const ListPage = () => {
                 >
                   Sync Changes
                 </Button>
-                <Button
-                  className="d-flex mx-1"
-                  disabled={listLoading || loading}
-                  onClick={handleCheckDelete}
-                  color="danger"
-                >
+                <Button className="d-flex mx-1" disabled={listLoading || loading} onClick={handleCheckDelete} color="danger">
                   <span className="plusdiv">-</span> Delete
                 </Button>
               </div>
@@ -258,10 +224,7 @@ const ListPage = () => {
                   <th>
                     <Input
                       type="checkbox"
-                      checked={
-                        checkList?.length > 0 &&
-                        selectedList?.length === checkList?.length
-                      }
+                      checked={checkList?.length > 0 && selectedList?.length === checkList?.length}
                       disabled={listLoading || loading}
                       onChange={handleSelectAll}
                     />
@@ -281,52 +244,40 @@ const ListPage = () => {
                       </div>
                     </td>
                   </tr>
-                ) : checkList?.map((template) => (
-                  <tr
-                    key={template.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleClickRow(template.id);
-                    }}
-                    className="pe-cursor"
-                  >
-                    <td>
-                      <Input
-                        type="checkbox"
-                        checked={isSelected(template.id)}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => handleSelect(template.id)}
-                      />
-                    </td>
-                    <td>
-                      <p className="mb-0">{template.name}</p>
-                    </td>
-                  </tr>
-                ))}
+                ) : (
+                  checkList?.map((template) => (
+                    <tr
+                      key={template.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleClickRow(template.id);
+                      }}
+                      className="pe-cursor"
+                    >
+                      <td>
+                        <Input
+                          type="checkbox"
+                          checked={isSelected(template.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => handleSelect(template.id)}
+                        />
+                      </td>
+                      <td>
+                        <p className="mb-0">{template.name}</p>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </Table>
           </CardBody>
           {add && (
-            <Modal
-              isOpen={add}
-              toggle={() => setAdd(false)}
-              backdrop="static"
-              scrollable={true}
-              size="lg"
-              centered
-            >
-              <ModalHeader
-                toggle={() => setAdd(false)}
-                className="bg-light p-3"
-              >
+            <Modal isOpen={add} toggle={() => setAdd(false)} backdrop="static" scrollable={true} size="lg" centered>
+              <ModalHeader toggle={() => setAdd(false)} className="bg-light p-3">
                 Add New Check List
               </ModalHeader>
               <ModalBody>
-                <AddCheckList
-                  data={task}
-                  close={() => setAdd(false)}
-                  refresh={fetchList}
-                />
+                <AddCheckList data={task} close={() => setAdd(false)} refresh={fetchList} />
               </ModalBody>
             </Modal>
           )}
@@ -334,32 +285,37 @@ const ListPage = () => {
             <Modal
               isOpen={edit}
               toggle={() => {
+                if (!editLoading) return;
                 setEdit(false);
                 setSelectedTemplate(null);
                 setSelectedList([]);
               }}
               backdrop="static"
+              keyboard={false}
               size="xl"
-              centered
-              scrollable={true}
+              className="workflow-edit-checklist-modal"
             >
-              <ModalHeader
-                toggle={() => {
-                  setEdit(false);
-                  setSelectedTemplate(null);
-                  setSelectedList([]);
-                }}
-                className="bg-light p-3"
-              >
-                Edit Check List
-              </ModalHeader>
-              <ModalBody>
-                {editLoading ? (
-                  <div className="d-flex align-items-center justify-content-center gap-2 py-5" role="status" aria-live="polite">
-                    <Spinner color="primary" size="sm" aria-hidden="true" />
-                    <span>Loading checklist…</span>
-                  </div>
-                ) : <EditCheckList
+              {editLoading ? (
+                <>
+                  <ModalHeader
+                    toggle={() => {
+                      setEdit(false);
+                      setSelectedTemplate(null);
+                      setSelectedList([]);
+                    }}
+                    className="bg-light p-3"
+                  >
+                    Edit Check List
+                  </ModalHeader>
+                  <ModalBody>
+                    <div className="d-flex align-items-center justify-content-center gap-2 py-5" role="status" aria-live="polite">
+                      <Spinner color="primary" size="sm" aria-hidden="true" />
+                      <span>Loading checklist…</span>
+                    </div>
+                  </ModalBody>
+                </>
+              ) : (
+                <EditCheckList
                   data={{ data: selectedTemplate, task: task }}
                   close={() => {
                     setEdit(false);
@@ -367,23 +323,13 @@ const ListPage = () => {
                     setSelectedList([]);
                   }}
                   refresh={fetchList}
-                />}
-              </ModalBody>
+                />
+              )}
             </Modal>
           )}
           {deleteAlert && (
-            <Modal
-              isOpen={deleteAlert}
-              toggle={() => setDeleteAlert(false)}
-              backdrop="static"
-              scrollable={true}
-              size="md"
-              centered
-            >
-              <ModalHeader
-                toggle={() => setDeleteAlert(false)}
-                className="bg-light p-3"
-              >
+            <Modal isOpen={deleteAlert} toggle={() => setDeleteAlert(false)} backdrop="static" scrollable={true} size="md" centered>
+              <ModalHeader toggle={() => setDeleteAlert(false)} className="bg-light p-3">
                 Confirm Your Action
               </ModalHeader>
               <ModalBody>
@@ -398,11 +344,7 @@ const ListPage = () => {
               </ModalBody>
             </Modal>
           )}
-          <SyncChangesModal
-            isOpen={syncOpen}
-            close={() => setSyncOpen(false)}
-            template={selectedTemplate}
-          />
+          <SyncChangesModal isOpen={syncOpen} close={() => setSyncOpen(false)} template={selectedTemplate} />
 
           {loading && <LoadingPage />}
         </Card>
