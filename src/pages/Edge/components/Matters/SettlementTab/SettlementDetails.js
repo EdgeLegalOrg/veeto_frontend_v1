@@ -463,6 +463,7 @@ const SettlementDetails = ({ data, isArchived = false, onClose }) => {
                 <tr><td>Purchase / agreed transfer price</td><td></td><td className="text-end">{currency(totals.purchasePrice)}</td></tr>
                 {sheet.purchasePriceGstApplicable && <tr className="text-muted"><td>GST on purchase price ({sheet.gstRate}%)</td><td></td><td className="text-end">{currency(totals.purchasePriceGst)}</td></tr>}
                 <tr><td>Less deposit paid</td><td></td><td className="text-end">-{currency(totals.deposit)}</td></tr>
+                <tr className="fw-semibold"><td>Subtotal (purchase price less deposit)</td><td></td><td className="text-end">{currency(totals.balancePurchasePrice)}</td></tr>
                 {sheet.adjustments.map((row, index) => row.enabled && <React.Fragment key={index}>
                   <tr><td>{adjustmentTitle(row)}</td><td className="text-end">{row.paymentStatus === "UNPAID" ? currency(totals.rows[index].amount) : ""}</td><td className="text-end">{row.paymentStatus === "PAID" ? currency(totals.rows[index].amount) : ""}</td></tr>
                   {row.gstApplicable && <tr className="text-muted"><td>GST ({sheet.gstRate}%)</td><td className="text-end">{row.paymentStatus === "UNPAID" ? currency(totals.rows[index].gstAmount) : ""}</td><td className="text-end">{row.paymentStatus === "PAID" ? currency(totals.rows[index].gstAmount) : ""}</td></tr>}
