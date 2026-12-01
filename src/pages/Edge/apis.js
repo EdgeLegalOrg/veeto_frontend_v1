@@ -147,6 +147,9 @@ export const generatePrecedentApi = (obj) =>
     }
   );
 
+export const generatePrecedentDocumentsApi = (payload) =>
+  API.post("/api/document/generatePrecedentDocuments", payload, { timeout: 0 });
+
 // Admin section update preferred (BankAccount, Address, and TaxDisclaimer)
 export const updatePreferred = (formData) =>
   API.patch("/api/siteinfo", {

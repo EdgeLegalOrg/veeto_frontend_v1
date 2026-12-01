@@ -14,6 +14,8 @@ import { downloadName, precedentError, teamPrecedentsApi, teamPrecedentsConfigur
 
 // Retain classification support while its controls are temporarily hidden.
 const showClassificationControls = false;
+const maxGenerationSelection = 50;
+const canGenerateFile = (file) => ["doc", "docx"].includes(file.type?.toLowerCase());
 
 const filename = (file) =>
   file.type && !file.name?.toLowerCase().endsWith(`.${file.type.toLowerCase()}`) ? `${file.name}.${file.type}` : file.name;
@@ -32,13 +34,33 @@ const failure = async (error) => {
 };
 
 /** Company library browser; matter selection also exposes independently authorised master management. */
-const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
+const TeamPrecedentBrowser = ({
+  siteId,
+  onChoose,
+  selectedIds,
+  onSelectedIdsChange,
+  onSelectionStateChange,
+  generatingSelected = false,
+}) => {
   const [config, setConfig] = useState(null);
   const [listing, setListing] = useState({ folders: [], files: [] });
   const [folderId, setFolderId] = useState(null);
   const [activeFileId, setActiveFileId] = useState(null);
   const [expanded, setExpanded] = useState(new Set());
   const [selected, setSelected] = useState(new Set());
+  const [internalSelectedForGeneration, setInternalSelectedForGeneration] = useState(new Set());
+  const selectedForGeneration = selectedIds ?? internalSelectedForGeneration;
+  const setSelectedForGeneration = useCallback(
+    (updater) => {
+      if (onSelectedIdsChange) {
+        onSelectedIdsChange(updater);
+      } else {
+        setInternalSelectedForGeneration(updater);
+      }
+    },
+    [onSelectedIdsChange],
+  );
+  const [selectForDeletion, setSelectForDeletion] = useState(false);
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState("LIBRARY");
   const [sort, setSort] = useState("DATE");
@@ -61,7 +83,11 @@ const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
   apiRef.current = api;
   const canManage = !!config?.canUpload;
   const canDelete = !!config?.canDelete;
-  const locked = busy || refreshing;
+  const supportsGeneration = !!onSelectionStateChange;
+  const selectingForGeneration = supportsGeneration && !(canDelete && selectForDeletion);
+  const canSelectForDeletion = canDelete && !selectingForGeneration;
+  const showSelection = selectingForGeneration || canSelectForDeletion;
+  const locked = busy || refreshing || generatingSelected;
   const folders = listing.folders;
   const files = listing.files;
   const knownFolderIds = useMemo(() => new Set(folders.map((folder) => folder.id)), [folders]);
@@ -103,6 +129,8 @@ const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
         setFolderId((previous) => (availableFolders.some((folder) => folder.id === previous) ? previous : rootId));
         if (rootId != null) setExpanded((previous) => new Set([...previous, rootId]));
         setSelected((previous) => new Set([...previous].filter((id) => response.data.files.some((file) => file.id === id))));
+        const eligibleIds = new Set(response.data.files.filter(canGenerateFile).map((file) => file.id));
+        setSelectedForGeneration((previous) => new Set([...previous].filter((id) => eligibleIds.has(id))));
         if (notify) toast.success("Team Precedents refreshed.");
       } catch (err) {
         if (token === sequence.current) setError(await failure(err));
@@ -114,11 +142,20 @@ const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
   );
 
   useEffect(() => {
+    onSelectionStateChange?.({
+      selectedFiles: files.filter((file) => selectedForGeneration.has(file.id) && canGenerateFile(file)),
+      folders,
+    });
+  }, [files, folders, selectedForGeneration, onSelectionStateChange]);
+
+  useEffect(() => {
     setConfig(null);
     setListing({ folders: [], files: [] });
     setFolderId(null);
     setActiveFileId(null);
     setSelected(new Set());
+    setSelectedForGeneration(new Set());
+    setSelectForDeletion(false);
     setExpanded(new Set());
     setScope("LIBRARY");
     setPreview(null);
@@ -180,12 +217,6 @@ const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
     }
     setExpanded(next);
   };
-  const toggleSelection = (id) =>
-    setSelected((previous) => {
-      const next = new Set(previous);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
   const openDialog = (type, item) => {
     setDialog({ type, item });
     setValue(type === "MOVE_FOLDER" ? "" : item?.name || "");
@@ -299,6 +330,27 @@ const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
         (!showClassificationControls || ((!matterType || file.matterType === matterType) && (!subType || file.matterSubType === subType))),
     )
     .sort(documentComparator(sort));
+  const selectedFiles = selectingForGeneration ? selectedForGeneration : selected;
+  const setSelectedFiles = selectingForGeneration ? setSelectedForGeneration : setSelected;
+  const selectionLimit = selectingForGeneration ? maxGenerationSelection : Infinity;
+  const selectableFiles = selectingForGeneration ? visible.filter(canGenerateFile) : visible;
+  const allSelectableFilesSelected = selectableFiles.length > 0 && selectableFiles.every((file) => selectedFiles.has(file.id));
+  const toggleSelection = (id) =>
+    setSelectedFiles((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < selectionLimit) next.add(id);
+      return next;
+    });
+  const toggleVisibleSelection = () =>
+    setSelectedFiles((previous) => {
+      const next = new Set(previous);
+      for (const file of selectableFiles) {
+        if (allSelectableFilesSelected) next.delete(file.id);
+        else if (next.size < selectionLimit) next.add(file.id);
+      }
+      return next;
+    });
   const childFolders = folders
     .filter(
       (folder) =>
@@ -408,9 +460,16 @@ const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
             >
               Delete empty folder
             </Button>
-            <Button size="sm" color="danger" disabled={locked || !selected.size} onClick={() => openDialog("DELETE_FILES")}>
-              Delete ({selected.size})
-            </Button>
+            {supportsGeneration && (
+              <Button size="sm" outline color="primary" disabled={locked} onClick={() => setSelectForDeletion(!selectForDeletion)}>
+                {selectingForGeneration ? "Select files to delete" : "Back to generation"}
+              </Button>
+            )}
+            {canSelectForDeletion && (
+              <Button size="sm" color="danger" disabled={locked || !selected.size} onClick={() => openDialog("DELETE_FILES")}>
+                Delete ({selected.size})
+              </Button>
+            )}
           </>
         )}
         {(busy || refreshing) && (
@@ -544,24 +603,41 @@ const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
               </>
             )}
           </div>
+          {selectingForGeneration && (
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 px-1">
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <span className="small text-muted" role="status">
+                  Selected: {selectedForGeneration.size} / {maxGenerationSelection}
+                </span>
+                {selectedForGeneration.size > 0 && (
+                  <Button
+                    size="sm"
+                    color="link"
+                    className="p-0 text-decoration-none"
+                    disabled={locked}
+                    onClick={() => setSelectedForGeneration(new Set())}
+                  >
+                    Clear selection
+                  </Button>
+                )}
+                <span className="small text-muted">Select Word templates for generation. Allow multiple downloads if prompted.</span>
+              </div>
+            </div>
+          )}
           <div className="table-responsive matter-folder-list" tabIndex={0} role="region" aria-label="Team Precedents contents">
             <Table hover className="matter-folder-table mb-0">
               <thead>
                 <tr>
                   <th style={{ width: 32 }}>
-                    {canDelete && (
+                    {showSelection && (
                       <input
                         type="checkbox"
-                        aria-label="Select visible masters"
-                        checked={!!visible.length && visible.every((file) => selected.has(file.id))}
-                        onChange={() =>
-                          setSelected((previous) => {
-                            const next = new Set(previous),
-                              remove = visible.every((file) => next.has(file.id));
-                            visible.forEach((file) => (remove ? next.delete(file.id) : next.add(file.id)));
-                            return next;
-                          })
+                        aria-label={
+                          selectingForGeneration ? "Select visible Word templates for generation" : "Select visible masters for deletion"
                         }
+                        checked={allSelectableFilesSelected}
+                        disabled={locked || selectableFiles.length === 0}
+                        onChange={toggleVisibleSelection}
                       />
                     )}
                   </th>
@@ -633,11 +709,12 @@ const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
                     }
                   >
                     <td>
-                      {canDelete && (
+                      {showSelection && (!selectingForGeneration || canGenerateFile(file)) && (
                         <input
                           type="checkbox"
-                          aria-label={`Select ${file.name}`}
-                          checked={selected.has(file.id)}
+                          aria-label={`Select ${file.name} for ${selectingForGeneration ? "generation" : "deletion"}`}
+                          checked={selectedFiles.has(file.id)}
+                          disabled={locked || (!selectedFiles.has(file.id) && selectedFiles.size >= selectionLimit)}
                           onChange={() => toggleSelection(file.id)}
                         />
                       )}
@@ -807,11 +884,13 @@ const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
                       folder.id !== dialog.item.folderId
                     );
                   })
-                  .sort(documentComparator(sort, {
-                    isFolder: () => true,
-                    name: (folder) => location(folder.id),
-                    date: (folder) => folder.createdDate,
-                  }))
+                  .sort(
+                    documentComparator(sort, {
+                      isFolder: () => true,
+                      name: (folder) => location(folder.id),
+                      date: (folder) => folder.createdDate,
+                    }),
+                  )
                   .map((folder) => (
                     <option key={folder.id} value={folder.id}>
                       {location(folder.id)}
@@ -846,11 +925,13 @@ const TeamPrecedentBrowser = ({ siteId, onChoose }) => {
                       folder.id !== dialog.item.parentId
                     );
                   })
-                  .sort(documentComparator(sort, {
-                    isFolder: () => true,
-                    name: (folder) => location(folder.id),
-                    date: (folder) => folder.createdDate,
-                  }))
+                  .sort(
+                    documentComparator(sort, {
+                      isFolder: () => true,
+                      name: (folder) => location(folder.id),
+                      date: (folder) => folder.createdDate,
+                    }),
+                  )
                   .map((folder) => (
                     <option key={folder.id} value={folder.id}>
                       {location(folder.id)}
