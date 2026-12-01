@@ -70,13 +70,7 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }) => {
 
     setSwitchingSite(true);
     try {
-      await siteChange({
-        requestId: uuidv1(),
-        data: {
-          siteId: targetSite.siteId,
-          siteName: targetSite.siteName,
-        },
-      });
+      await siteChange({ requestId: uuidv1(), data: { siteId: targetSite.siteId, siteName: targetSite.siteName } });
       removeAllStorage();
       window.location.href = "/home/matters";
     } catch (error) {
@@ -109,14 +103,11 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }) => {
     var windowSize = document.documentElement.clientWidth;
     dispatch(changeSidebarVisibility("show"));
 
-    if (windowSize > 767)
-      document.querySelector(".hamburger-icon").classList.toggle("open");
+    if (windowSize > 767) document.querySelector(".hamburger-icon").classList.toggle("open");
 
     //For collapse horizontal menu
     if (document.documentElement.getAttribute("data-layout") === "horizontal") {
-      document.body.classList.contains("menu")
-        ? document.body.classList.remove("menu")
-        : document.body.classList.add("menu");
+      document.body.classList.contains("menu") ? document.body.classList.remove("menu") : document.body.classList.add("menu");
     }
 
     //For collapse vertical and semibox menu
@@ -192,28 +183,15 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }) => {
             </div>
 
             <div className="d-flex align-items-center">
-              <Dropdown
-                isOpen={search}
-                toggle={toogleSearch}
-                className="d-md-none topbar-head-dropdown header-item"
-              >
-                <DropdownToggle
-                  type="button"
-                  tag="button"
-                  className="btn btn-icon btn-topbar btn-ghost-secondary rounded-circle"
-                >
+              <Dropdown isOpen={search} toggle={toogleSearch} className="d-md-none topbar-head-dropdown header-item">
+                <DropdownToggle type="button" tag="button" className="btn btn-icon btn-topbar btn-ghost-secondary rounded-circle">
                   <i className="bx bx-search fs-22"></i>
                 </DropdownToggle>
                 <DropdownMenu className="dropdown-menu-lg dropdown-menu-end p-0">
                   <Form className="p-3">
                     <div className="form-group m-0">
                       <div className="input-group">
-                        <input
-                          type="text"
-                          className="form-control"
-                          placeholder="Search ..."
-                          aria-label="Recipient's username"
-                        />
+                        <input type="text" className="form-control" placeholder="Search ..." aria-label="Recipient's username" />
                         <button className="btn btn-primary" type="submit">
                           <i className="mdi mdi-magnify"></i>
                         </button>
@@ -230,10 +208,7 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }) => {
               <FullScreenDropdown />
 
               {/* Dark/Light Mode set */}
-              <LightDark
-                layoutMode={layoutModeType}
-                onChangeLayoutMode={onChangeLayoutMode}
-              />
+              <LightDark layoutMode={layoutModeType} onChangeLayoutMode={onChangeLayoutMode} />
 
               {/* NotificationDropdown */}
               <NotificationDropdown />
