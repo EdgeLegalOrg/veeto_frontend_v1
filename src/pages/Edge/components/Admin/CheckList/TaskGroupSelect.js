@@ -8,17 +8,28 @@ import { fetchChecklistTaskGroups } from "pages/Edge/apis";
  *
  * Shared by Add and Edit so the picker behaves the same on both.
  */
-export const useTaskGroups = () => {
-  const [taskGroups, setTaskGroups] = useState([]);
-  const [loading, setLoading] = useState(true);
+export const useTaskGroups = (options = {}) => {
+  const { initialTaskGroups = null, onRefresh } = options || {};
+  const hasInitialGroups = Array.isArray(initialTaskGroups);
+  const [taskGroups, setTaskGroups] = useState(() => (hasInitialGroups ? initialTaskGroups : []));
+  const [loading, setLoading] = useState(() => !hasInitialGroups);
   const requestRef = useRef(0);
+
+  useEffect(() => {
+    if (Array.isArray(initialTaskGroups)) {
+      setTaskGroups(initialTaskGroups);
+      setLoading(false);
+    }
+  }, [initialTaskGroups]);
 
   const refresh = useCallback(async () => {
     const requestId = ++requestRef.current;
     try {
       const { data } = await fetchChecklistTaskGroups();
       if (requestId === requestRef.current && data.success) {
-        setTaskGroups(data.data?.taskGroupList || []);
+        const nextGroups = data.data?.taskGroupList || [];
+        setTaskGroups(nextGroups);
+        onRefresh?.(nextGroups);
       }
     } catch (error) {
       // The picker degrades to "Default group" rather than blocking the screen.
@@ -30,14 +41,16 @@ export const useTaskGroups = () => {
         setLoading(false);
       }
     }
-  }, []);
+  }, [onRefresh]);
 
   useEffect(() => {
-    refresh();
+    if (!hasInitialGroups) {
+      refresh();
+    }
     return () => {
       requestRef.current += 1;
     };
-  }, [refresh]);
+  }, [hasInitialGroups, refresh]);
 
   return { taskGroups, loading, refresh };
 };

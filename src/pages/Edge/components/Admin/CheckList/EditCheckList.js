@@ -46,7 +46,7 @@ const normalizeTasksForCompare = (name, tasks, draftsByKey) =>
  * task-editor panel layout. Keeps all edits in a local draft until Update.
  */
 const EditCheckList = (props) => {
-  const { data: propsData, close, refresh } = props;
+  const { data: propsData, close, refresh, taskGroups: initialTaskGroups, onTaskGroupsRefresh } = props;
   const [selected, setSelected] = useState([]);
   const [formData, setFormData] = useState({ name: "", templateTaskList: [] });
   const [draftsByKey, setDraftsByKey] = useState({});
@@ -66,11 +66,16 @@ const EditCheckList = (props) => {
   const initialSnapshotRef = useRef("");
   const taskItemRefs = useRef({});
 
-  const { taskGroups, loading: groupsLoading, refresh: refreshTaskGroups } = useTaskGroups();
+  const { taskGroups, loading: groupsLoading, refresh: refreshTaskGroups } = useTaskGroups({
+    initialTaskGroups,
+    onRefresh: onTaskGroupsRefresh,
+  });
   const { files, libraryError, loading: libraryLoading } = useWorkflowDocumentsLibrary();
 
+  const incomingChecklist = propsData?.data;
+
   useEffect(() => {
-    const incoming = propsData?.data;
+    const incoming = incomingChecklist;
     if (!incoming) return;
 
     const initialTasks = (incoming.templateTaskList || []).map((t) => ({ ...t }));
@@ -94,7 +99,7 @@ const EditCheckList = (props) => {
     setConfirmDiscard(false);
     setSelectedKey(initialTasks[0] ? taskKey(initialTasks[0]) : null);
     initialSnapshotRef.current = normalizeTasksForCompare(incoming.name, initialTasks, {});
-  }, [propsData]);
+  }, [incomingChecklist]);
 
   const getDraftForTask = useCallback(
     (task) => {

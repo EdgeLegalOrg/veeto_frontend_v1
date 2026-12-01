@@ -8,7 +8,7 @@ import EditCheckList from "./EditCheckList";
 import SyncChangesModal from "./SyncChangesModal";
 import { AlertPopup } from "../../customComponents/CustomComponents";
 import { toast } from "react-toastify";
-import { Card, CardBody, CardHeader, Container, Button, Table, Input, Modal, ModalBody, ModalHeader, Spinner } from "reactstrap";
+import { Card, CardBody, CardHeader, Container, Button, Table, Input, Modal, ModalBody, ModalFooter, ModalHeader, Spinner } from "reactstrap";
 import BreadCrumb from "../../../../../Components/Common/BreadCrumb";
 
 const ListPage = () => {
@@ -19,6 +19,8 @@ const ListPage = () => {
   const [deleteAlert, setDeleteAlert] = useState(false);
   const [task, setTask] = useState([]);
   const [checkList, setCheckList] = useState([]);
+  const [taskGroups, setTaskGroups] = useState([]);
+  const [associationTemplate, setAssociationTemplate] = useState(null);
   const [listLoading, setListLoading] = useState(true);
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [syncOpen, setSyncOpen] = useState(false);
@@ -80,7 +82,8 @@ const ListPage = () => {
     try {
       const { data } = await getCheckList();
       if (data.success) {
-        setCheckList(data.data.templateList);
+        setCheckList(data.data?.templateList || []);
+        setTaskGroups(data.data?.taskGroupList || []);
       } else {
         toast.error("Something went wrong, please try later.");
       }
@@ -222,7 +225,7 @@ const ListPage = () => {
             <Table responsive={true} striped={true} hover={true}>
               <thead className="mb-2 bg-light">
                 <tr>
-                  <th>
+                  <th style={{ width: "44px" }}>
                     <Input
                       type="checkbox"
                       checked={checkList?.length > 0 && selectedList?.length === checkList?.length}
@@ -233,12 +236,21 @@ const ListPage = () => {
                   <th>
                     <p className="mb-0">Checklist Title</p>
                   </th>
+                  <th className="text-nowrap text-center px-3" style={{ width: "1%" }}>
+                    <p className="mb-0">Groups</p>
+                  </th>
+                  <th className="text-nowrap text-center px-3" style={{ width: "1%" }}>
+                    <p className="mb-0">Tasks</p>
+                  </th>
+                  <th className="text-nowrap text-center px-3" style={{ width: "1%" }}>
+                    <p className="mb-0">Associated Matter Types/Subtypes</p>
+                  </th>
                 </tr>
               </thead>
               <tbody aria-busy={listLoading}>
                 {listLoading ? (
                   <tr>
-                    <td colSpan={2} className="text-center py-4">
+                    <td colSpan={5} className="text-center py-4">
                       <div className="d-flex align-items-center justify-content-center gap-2" role="status" aria-live="polite">
                         <Spinner size="sm" color="primary" aria-hidden="true" />
                         <span>Loading checklists…</span>
@@ -246,28 +258,55 @@ const ListPage = () => {
                     </td>
                   </tr>
                 ) : (
-                  checkList?.map((template) => (
-                    <tr
-                      key={template.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClickRow(template.id);
-                      }}
-                      className="pe-cursor"
-                    >
-                      <td>
-                        <Input
-                          type="checkbox"
-                          checked={isSelected(template.id)}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={() => handleSelect(template.id)}
-                        />
-                      </td>
-                      <td>
-                        <p className="mb-0">{template.name}</p>
-                      </td>
-                    </tr>
-                  ))
+                  checkList?.map((template) => {
+                    const groupCount = template.groupCount ?? 0;
+                    const taskCount = template.taskCount ?? (template.templateTaskList?.length || 0);
+                    const associationCount = template.associationCount ?? (template.associations?.length || 0);
+                    return (
+                      <tr
+                        key={template.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleClickRow(template.id);
+                        }}
+                        className="pe-cursor"
+                      >
+                        <td>
+                          <Input
+                            type="checkbox"
+                            checked={isSelected(template.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={() => handleSelect(template.id)}
+                          />
+                        </td>
+                        <td>
+                          <p className="mb-0 fw-medium">{template.name}</p>
+                          {template.description?.trim() && (
+                            <p className="mb-0 text-muted fs-12 text-truncate" style={{ maxWidth: "420px" }}>
+                              {template.description.trim()}
+                            </p>
+                          )}
+                        </td>
+                        <td className="text-center">{groupCount}</td>
+                        <td className="text-center">{taskCount}</td>
+                        <td className="text-center">
+                          <Button
+                            type="button"
+                            color="link"
+                            size="sm"
+                            className="p-0 text-decoration-none fw-medium"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setAssociationTemplate(template);
+                            }}
+                            aria-label={`View ${associationCount} associated matter types or subtypes for ${template.name}`}
+                          >
+                            {associationCount}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </Table>
@@ -326,6 +365,8 @@ const ListPage = () => {
               ) : (
                 <EditCheckList
                   data={{ data: selectedTemplate, task: task }}
+                  taskGroups={taskGroups}
+                  onTaskGroupsRefresh={setTaskGroups}
                   close={() => {
                     setEdit(false);
                     setSelectedTemplate(null);
@@ -334,6 +375,44 @@ const ListPage = () => {
                   refresh={fetchList}
                 />
               )}
+            </Modal>
+          )}
+          {associationTemplate && (
+            <Modal
+              isOpen={!!associationTemplate}
+              toggle={() => setAssociationTemplate(null)}
+              centered
+              size="md"
+              className="workflow-sync-modal"
+            >
+              <ModalHeader toggle={() => setAssociationTemplate(null)}>
+                Associated Matter Types &amp; Subtypes
+              </ModalHeader>
+              <ModalBody>
+                <p className="fw-medium mb-2">{associationTemplate.name}</p>
+                {associationTemplate.associations?.length > 0 ? (
+                  <ul className="list-group list-group-flush border rounded">
+                    {associationTemplate.associations.map((assoc, index) => (
+                      <li
+                        key={`${assoc.matterTypeId ?? index}-${assoc.type}-${assoc.subType}`}
+                        className="list-group-item d-flex align-items-center justify-content-between gap-2 fs-13"
+                      >
+                        <span className="fw-medium">{assoc.typeDisplay || assoc.type}</span>
+                        <span className="text-muted">{assoc.subTypeDisplay || assoc.subType}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted mb-0 fs-13">
+                    No matter types or subtypes are linked to this checklist yet.
+                  </p>
+                )}
+              </ModalBody>
+              <ModalFooter>
+                <Button color="light" onClick={() => setAssociationTemplate(null)}>
+                  Close
+                </Button>
+              </ModalFooter>
             </Modal>
           )}
           {deleteAlert && (
