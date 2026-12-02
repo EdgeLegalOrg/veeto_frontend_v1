@@ -14,6 +14,7 @@ import {
 } from "reactstrap";
 import { toast } from "react-toastify";
 import { API_BASE_URL, saveChecklistTaskGroup } from "pages/Edge/apis";
+import "../../../stylesheets/CheckListTab.css";
 
 const initialState = {
   title: "",
@@ -138,9 +139,15 @@ const TaskGroupForm = (props) => {
     iconPreview || (editing?.iconUrl ? `${API_BASE_URL}${editing.iconUrl}` : "");
 
   return (
-    <Modal isOpen={isOpen} toggle={close} centered>
+    <Modal
+      isOpen={isOpen}
+      toggle={saving ? undefined : close}
+      keyboard={!saving}
+      centered
+      className="workflow-task-group-modal"
+    >
       <Form onSubmit={handleSubmit}>
-        <ModalHeader toggle={close}>
+        <ModalHeader toggle={saving ? undefined : close}>
           {editing?.id ? "Edit Task Group" : "Add Task Group"}
         </ModalHeader>
         <ModalBody>

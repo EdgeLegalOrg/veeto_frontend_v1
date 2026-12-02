@@ -147,6 +147,9 @@ export const generatePrecedentApi = (obj) =>
     }
   );
 
+export const generatePrecedentDocumentsApi = (payload) =>
+  API.post("/api/document/generatePrecedentDocuments", payload, { timeout: 0 });
+
 // Admin section update preferred (BankAccount, Address, and TaxDisclaimer)
 export const updatePreferred = (formData) =>
   API.patch("/api/siteinfo", {
@@ -1364,6 +1367,20 @@ export const addTaskGroupComment = (formData) =>
   API.post(`/api/matter/checklist/group/comment`, {
     requestId: uuidv1(),
     data: formData,
+  });
+
+// Task-specific comments, per matter task instance ------------------------
+
+export const fetchTaskComments = (trackerId, taskId, options = {}) =>
+  API.get(
+    `/api/matter/checklist/${trackerId}/task/${taskId}/comment?requestId=${uuidv1()}`,
+    options
+  );
+
+export const addTaskComment = (trackerId, taskId, comment) =>
+  API.post(`/api/matter/checklist/${trackerId}/task/${taskId}/comment`, {
+    requestId: uuidv1(),
+    data: { comment },
   });
 
 // Feedback (post-migration review)

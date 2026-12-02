@@ -2,22 +2,228 @@
 
 /* 20px clear of the viewport on every side, rather than the Bootstrap default
    which centres a fixed-width dialog. */
-.workflow-group-modal .modal-dialog {
-  margin: 20px;
-  max-width: calc(100vw - 40px);
-  height: calc(100vh - 40px);
+.modal-dialog.workflow-group-modal,
+.modal-dialog.workflow-edit-checklist-modal {
+  margin: 5vh auto;
+  width: 80vw;
+  max-width: 80vw;
+  height: 90vh;
 }
 
-/* Drag the bottom-right corner to resize. resize needs a non-visible overflow
-   to take effect; hidden is what modal-dialog-scrollable already sets, and
-   keeps the body as the scrolling element rather than the whole dialog. */
-.workflow-group-modal .modal-content {
-  resize: both;
+/* Keep overflow hidden so the body/panels scroll independently rather than the outer dialog. */
+:is(.workflow-group-modal, .workflow-edit-checklist-modal) .modal-content {
   overflow: hidden;
   min-width: 320px;
   min-height: 240px;
+  height: 100%;
   max-width: calc(100vw - 40px);
   max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+}
+
+.workflow-edit-fieldset {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.workflow-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 500;
+}
+
+.workflow-edit-sidebar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--vz-border-color, #e9ebec);
+  border-left: 3px solid transparent;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.workflow-edit-sidebar-row:last-child {
+  border-bottom: none;
+}
+
+.workflow-edit-sidebar-row:hover {
+  background: var(--vz-light, #f3f6f9);
+}
+
+.workflow-edit-sidebar-row.is-error:not(.is-selected) {
+  border-left-color: var(--vz-danger, #f06548);
+}
+
+.workflow-edit-sidebar-row.is-selected {
+  background: rgba(64, 81, 137, 0.08);
+  border-left-color: var(--vz-primary, #405189);
+}
+
+.workflow-edit-sidebar-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0.15rem 0.25rem;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.workflow-edit-sidebar-btn:focus-visible {
+  outline: 2px solid var(--vz-primary, #405189);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.workflow-group-modal-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workflow-group-summary {
+  flex-shrink: 0;
+  background: var(--vz-secondary-bg, #fff);
+}
+
+.workflow-group-summary-progress {
+  height: 6px;
+}
+
+.workflow-next-task-title {
+  max-width: 240px;
+}
+
+.workflow-group-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.workflow-task-sidebar {
+  min-height: 0;
+  overflow: hidden;
+  background: var(--vz-secondary-bg, #fff);
+}
+
+.workflow-task-sidebar-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.workflow-task-sidebar-item {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--vz-border-color, #e9ebec);
+  border-left: 3px solid transparent;
+  background: transparent;
+  padding: 0.7rem 0.85rem;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.workflow-task-sidebar-item:last-child {
+  border-bottom: none;
+}
+
+.workflow-task-sidebar-item:hover {
+  background: var(--vz-light, #f3f6f9);
+}
+
+.workflow-task-sidebar-item.is-overdue:not(.is-selected) {
+  border-left-color: var(--vz-danger, #f06548);
+}
+
+.workflow-task-sidebar-item.is-selected {
+  background: rgba(64, 81, 137, 0.08);
+  border-left-color: var(--vz-primary, #405189);
+}
+
+.workflow-task-sidebar-item:focus-visible {
+  outline: 2px solid var(--vz-primary, #405189);
+  outline-offset: -2px;
+}
+
+.workflow-task-sidebar-title {
+  overflow-wrap: anywhere;
+}
+
+.workflow-task-detail {
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--vz-secondary-bg, #fff);
+}
+
+.workflow-schedule-chain {
+  display: inline-flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  max-width: 100%;
+  border: 1px solid var(--vz-border-color, #e9ebec);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--vz-light, #f3f6f9);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.workflow-schedule-step {
+  padding: 0.2rem 0.45rem;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.workflow-schedule-sep {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.1rem;
+  color: var(--vz-secondary-color, #6c757d);
+  background: var(--vz-secondary-bg, #fff);
+  border-left: 1px solid var(--vz-border-color, #e9ebec);
+  border-right: 1px solid var(--vz-border-color, #e9ebec);
+}
+
+@media (max-width: 991.98px) {
+  .workflow-group-modal-body {
+    overflow-y: auto;
+  }
+
+  .workflow-group-workspace {
+    grid-template-columns: 1fr;
+    flex: none;
+  }
+
+  .workflow-task-sidebar-list {
+    max-height: 240px;
+  }
+
+  .workflow-task-detail {
+    overflow-y: visible;
+  }
 }
 
 /* table-card runs the table edge to edge by design, which leaves it flush with
@@ -158,21 +364,62 @@
   border-left: 3px solid var(--vz-danger, #f06548);
 }
 /* Global property/contact modal styles must not override workflow dialog contrast or spacing. */
-:is(.workflow-group-modal, .workflow-settings-modal, .workflow-documents-modal, .workflow-sync-modal) .modal-content {
+:is(
+    .workflow-group-modal,
+    .workflow-edit-checklist-modal,
+    .workflow-add-checklist-modal,
+    .workflow-delete-checklist-modal,
+    .workflow-settings-modal,
+    .workflow-documents-modal,
+    .workflow-sync-modal,
+    .workflow-discard-modal,
+    .workflow-task-group-modal,
+    .workflow-task-group-delete-modal,
+    .template-error-modal
+  )
+  .modal-content {
   background: var(--vz-secondary-bg, #fff);
   color: var(--vz-body-color, #495057);
   border: 1px solid var(--vz-border-color, #e1e5ed);
   border-radius: 0.5rem;
 }
-:is(.workflow-group-modal, .workflow-settings-modal, .workflow-documents-modal, .workflow-sync-modal) .modal-header {
-  padding: 1rem 1.25rem;
+:is(
+    .workflow-group-modal,
+    .workflow-edit-checklist-modal,
+    .workflow-add-checklist-modal,
+    .workflow-delete-checklist-modal,
+    .workflow-settings-modal,
+    .workflow-documents-modal,
+    .workflow-sync-modal,
+    .workflow-discard-modal,
+    .workflow-task-group-modal,
+    .workflow-task-group-delete-modal,
+    .template-error-modal
+  )
+  .modal-header {
+  display: flex;
+  align-items: center;
+  padding: 1rem 1.25rem !important;
   background: var(--vz-light, #f3f6f9);
   color: var(--vz-heading-color, var(--vz-body-color, #344767));
   border-bottom: 1px solid var(--vz-border-color, #e1e5ed);
   justify-content: space-between;
   gap: 1rem;
 }
-:is(.workflow-group-modal, .workflow-settings-modal, .workflow-documents-modal, .workflow-sync-modal) .modal-title {
+:is(
+    .workflow-group-modal,
+    .workflow-edit-checklist-modal,
+    .workflow-add-checklist-modal,
+    .workflow-delete-checklist-modal,
+    .workflow-settings-modal,
+    .workflow-documents-modal,
+    .workflow-sync-modal,
+    .workflow-discard-modal,
+    .workflow-task-group-modal,
+    .workflow-task-group-delete-modal,
+    .template-error-modal
+  )
+  .modal-title {
   color: inherit;
   margin: 0;
   min-width: 0;
@@ -181,31 +428,111 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-:is(.workflow-group-modal, .workflow-settings-modal, .workflow-documents-modal, .workflow-sync-modal) .modal-header .btn-close {
+:is(
+    .workflow-group-modal,
+    .workflow-edit-checklist-modal,
+    .workflow-add-checklist-modal,
+    .workflow-delete-checklist-modal,
+    .workflow-settings-modal,
+    .workflow-documents-modal,
+    .workflow-sync-modal,
+    .workflow-discard-modal,
+    .workflow-task-group-modal,
+    .workflow-task-group-delete-modal,
+    .template-error-modal
+  )
+  .modal-header
+  .btn-close {
   flex-shrink: 0;
   margin: 0 0 0 auto;
   padding: 0.5rem;
   opacity: 0.7;
   filter: none;
 }
-:is(.workflow-group-modal, .workflow-settings-modal, .workflow-documents-modal, .workflow-sync-modal) .modal-header .btn-close:hover {
+:is(
+    .workflow-group-modal,
+    .workflow-edit-checklist-modal,
+    .workflow-add-checklist-modal,
+    .workflow-delete-checklist-modal,
+    .workflow-settings-modal,
+    .workflow-documents-modal,
+    .workflow-sync-modal,
+    .workflow-discard-modal,
+    .workflow-task-group-modal,
+    .workflow-task-group-delete-modal,
+    .template-error-modal
+  )
+  .modal-header
+  .btn-close:hover {
   opacity: 1;
 }
 [data-bs-theme="dark"]
-  :is(.workflow-group-modal, .workflow-settings-modal, .workflow-documents-modal, .workflow-sync-modal)
+  :is(
+    .workflow-group-modal,
+    .workflow-edit-checklist-modal,
+    .workflow-add-checklist-modal,
+    .workflow-delete-checklist-modal,
+    .workflow-settings-modal,
+    .workflow-documents-modal,
+    .workflow-sync-modal,
+    .workflow-discard-modal,
+    .workflow-task-group-modal,
+    .workflow-task-group-delete-modal,
+    .template-error-modal
+  )
   .modal-header
   .btn-close {
   filter: invert(1) grayscale(100%) brightness(200%);
 }
-:is(.workflow-group-modal, .workflow-settings-modal, .workflow-documents-modal, .workflow-sync-modal) .modal-body {
+:is(
+    .workflow-group-modal,
+    .workflow-edit-checklist-modal,
+    .workflow-add-checklist-modal,
+    .workflow-delete-checklist-modal,
+    .workflow-settings-modal,
+    .workflow-documents-modal,
+    .workflow-sync-modal,
+    .workflow-discard-modal,
+    .workflow-task-group-modal,
+    .workflow-task-group-delete-modal,
+    .template-error-modal
+  )
+  .modal-body {
   padding: 1.25rem;
 }
-:is(.workflow-group-modal, .workflow-settings-modal, .workflow-documents-modal, .workflow-sync-modal) .modal-footer {
-  padding: 1rem 1.25rem;
+:is(
+    .workflow-group-modal,
+    .workflow-edit-checklist-modal,
+    .workflow-add-checklist-modal,
+    .workflow-delete-checklist-modal,
+    .workflow-settings-modal,
+    .workflow-documents-modal,
+    .workflow-sync-modal,
+    .workflow-discard-modal,
+    .workflow-task-group-modal,
+    .workflow-task-group-delete-modal,
+    .template-error-modal
+  )
+  .modal-footer {
+  padding: 0.9rem 1.25rem !important;
   border-top: 1px solid var(--vz-border-color, #e1e5ed);
   gap: 0.5rem;
 }
-:is(.workflow-group-modal, .workflow-settings-modal, .workflow-documents-modal, .workflow-sync-modal) .modal-footer > * {
+:is(
+    .workflow-group-modal,
+    .workflow-edit-checklist-modal,
+    .workflow-add-checklist-modal,
+    .workflow-delete-checklist-modal,
+    .workflow-settings-modal,
+    .workflow-documents-modal,
+    .workflow-sync-modal,
+    .workflow-discard-modal,
+    .workflow-task-group-modal,
+    .workflow-task-group-delete-modal,
+    .template-error-modal
+  )
+  .modal-footer
+  > * {
   margin: 0;
 }
 @media (max-width: 600px) {
@@ -245,13 +572,13 @@
 }
 
 /* Keep the two document-source actions equal and compact inside task settings. */
-.workflow-settings-modal .workflow-document-picker-actions {
+:is(.workflow-settings-modal, .workflow-edit-checklist-modal) .workflow-document-picker-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
-.workflow-settings-modal .workflow-document-picker-actions > .btn {
+:is(.workflow-settings-modal, .workflow-edit-checklist-modal) .workflow-document-picker-actions > .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Input, Modal, ModalHeader, ModalBody, ModalFooter } from "reactstrap";
 import TemplateErrorModal from "../TemplateErrors/TemplateErrorModal";
 import { templateErrorDetails } from "../TemplateErrors/templateErrors";
@@ -9,7 +9,9 @@ import { documentFoldersApi } from "../Matters/Attachments/documentFoldersApi";
 import { getStorageTypeApi } from "../../apis";
 import TeamPrecedentBrowser from "./TeamPrecedentBrowser";
 import { documentComparator } from "../DocumentFolders/documentSort";
-import { downloadName, precedentError, useTeamPrecedent } from "./api";
+import DocumentGenerationConfirmation from "../DocumentFolders/DocumentGenerationConfirmation";
+import { downloadName, generateTeamPrecedentsBatch, precedentError, useTeamPrecedent } from "./api";
+import { downloadPreparedDocuments } from "../../utils/batchDocumentDownload";
 
 /** Matter-only generation/copy controls; library management has no matter actions. */
 const TeamPrecedentPicker = ({ matter, onClose, onSaved, initialFile }) => {
@@ -23,6 +25,9 @@ const TeamPrecedentPicker = ({ matter, onClose, onSaved, initialFile }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [templateErrors, setTemplateErrors] = useState([]);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [selectionState, setSelectionState] = useState({ selectedFiles: [], folders: [] });
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const canSave = checkHasPermission("UpdateMatter") && (!matter?.flagArchived || checkHasPermission("EditArchivedMatter"));
   const saves = output !== "DOWNLOAD";
   const word = ["doc", "docx"].includes(chosen?.file.type?.toLowerCase());
@@ -118,6 +123,62 @@ const TeamPrecedentPicker = ({ matter, onClose, onSaved, initialFile }) => {
     }
   };
 
+  const handleSelectionStateChange = useCallback((nextState) => {
+    setSelectionState(nextState);
+  }, []);
+
+  const duplicateNames = useMemo(() => {
+    const counts = new Map();
+    selectionState.selectedFiles.forEach((file) => {
+      const key = (file.name || "").trim().toLowerCase();
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return new Set([...counts.entries()].filter(([, count]) => count > 1).map(([key]) => key));
+  }, [selectionState.selectedFiles]);
+
+  const folderPathFor = useCallback(
+    (id) => {
+      const parts = [];
+      const seen = new Set();
+      let currentId = id;
+      while (currentId != null && !seen.has(currentId)) {
+        seen.add(currentId);
+        const folder = selectionState.folders.find((item) => item.id === currentId);
+        if (!folder) break;
+        parts.unshift(folder.name);
+        currentId = folder.parentId;
+      }
+      return parts.join(" / ");
+    },
+    [selectionState.folders],
+  );
+
+  const generateSelected = async (selectedFiles) => {
+    if (busy || !selectedFiles?.length) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await generateTeamPrecedentsBatch(
+        matter.id,
+        selectedFiles.map((file) => ({ id: file.id, version: file.version })),
+      );
+      downloadPreparedDocuments(response.data?.documents);
+      toast.success(
+        selectedFiles.length === 1
+          ? "Document download ready."
+          : `${selectedFiles.length} document downloads started.`,
+      );
+      setConfirmOpen(false);
+      onClose();
+    } catch (err) {
+      const validation = await templateErrorDetails(err);
+      if (validation) setTemplateErrors([validation]);
+      else setError(await precedentError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Modal
       isOpen
@@ -142,6 +203,10 @@ const TeamPrecedentPicker = ({ matter, onClose, onSaved, initialFile }) => {
             </p>
             <TeamPrecedentBrowser
               siteId={matter.siteId}
+              selectedIds={selectedIds}
+              onSelectedIdsChange={setSelectedIds}
+              onSelectionStateChange={handleSelectionStateChange}
+              generatingSelected={busy}
               onChoose={(file, config) => {
                 setChosen({ file, config });
                 setName(file.name || "");
@@ -234,12 +299,38 @@ const TeamPrecedentPicker = ({ matter, onClose, onSaved, initialFile }) => {
         <Button color="primary" outline disabled={busy} onClick={onClose}>
           Cancel
         </Button>
+        {!chosen && (
+          <Button
+            color="primary"
+            disabled={busy || selectionState.selectedFiles.length === 0 || selectionState.selectedFiles.length > 50}
+            onClick={() => {
+              setError("");
+              setConfirmOpen(true);
+            }}
+          >
+            {busy ? "Preparing…" : `Generate Documents (${selectionState.selectedFiles.length})`}
+          </Button>
+        )}
         {chosen && (
           <Button color="primary" disabled={busy || loading || !name.trim() || (saves && (!canSave || !folderId))} onClick={submit}>
             {busy ? "Preparing…" : "Continue"}
           </Button>
         )}
       </ModalFooter>
+
+      <DocumentGenerationConfirmation
+        isOpen={confirmOpen}
+        onBack={() => setConfirmOpen(false)}
+        onConfirm={() => generateSelected(selectionState.selectedFiles)}
+        busy={busy}
+        error={error}
+        matterNumber={matter.matterNumber}
+        documents={selectionState.selectedFiles.map((file) => ({
+          id: file.id,
+          name: file.name,
+          path: duplicateNames.has((file.name || "").trim().toLowerCase()) ? folderPathFor(file.folderId) : "",
+        }))}
+      />
     </Modal>
   );
 };

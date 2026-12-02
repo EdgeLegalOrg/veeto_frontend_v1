@@ -23,6 +23,9 @@ export const useTeamPrecedent = (matterId, file, options) => API.post(
   `/api/team-precedents/matters/${matterId}/files/${file.id}/use`, { version: file.version, ...options }, { responseType: "blob" },
 );
 
+export const generateTeamPrecedentsBatch = (matterId, files) =>
+  API.post(`/api/team-precedents/matters/${matterId}/files/generate`, { files }, { timeout: 0 });
+
 // Honour the server filename, including historical versions with a different extension.
 export const downloadName = (response, fallback) => {
   const disposition = response.headers?.["content-disposition"] || "";

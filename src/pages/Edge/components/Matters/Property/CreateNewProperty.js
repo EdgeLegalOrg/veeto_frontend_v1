@@ -79,6 +79,7 @@ const CreateNewProperty = (props) => {
       </ModalHeader>
       <ModalBody className="">
         <AddProperty
+          matterId={props.matterId}
           close={() => {
             props.closeForm();
             props.refresh();

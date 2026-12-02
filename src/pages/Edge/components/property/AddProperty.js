@@ -201,6 +201,7 @@ function AddProperty(props) {
   };
 
   const handleNewProperty = async () => {
+    if (!isEnable) return;
     setSaveError("");
     setIsEnable(false);
     const formData = {
@@ -211,6 +212,7 @@ function AddProperty(props) {
       postCode: tempSearchField.postCode,
       registeredProperties: tempRegistered,
       unregisteredProperties: tempUnregistered,
+      ...(props.matterId ? { matterId: props.matterId } : {}),
     };
 
     try {

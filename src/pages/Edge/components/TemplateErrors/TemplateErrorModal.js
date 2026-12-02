@@ -1,5 +1,6 @@
 import React from "react";
 import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from "reactstrap";
+import "../../stylesheets/CheckListTab.css";
 import "./TemplateErrorModal.css";
 
 /** Actionable template feedback; React renders all server-provided text as plain text. */

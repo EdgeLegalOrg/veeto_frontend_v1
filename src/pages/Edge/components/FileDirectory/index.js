@@ -3,6 +3,7 @@ import "./style.css";
 import { createPortal } from "react-dom";
 import FolderItem from "./FolderItem";
 import { documentComparator } from "../DocumentFolders/documentSort";
+import DocumentGenerationConfirmation from "../DocumentFolders/DocumentGenerationConfirmation";
 import TemplateErrorModal from "../TemplateErrors/TemplateErrorModal";
 import { templateErrorDetails } from "../TemplateErrors/templateErrors";
 import closeIcon from "../../icons/fileDirectory/close.svg";
@@ -11,7 +12,8 @@ import searchFile from "../../icons/fileDirectory/search-file.svg";
 import Files from "./Files";
 import FileItem from "./FileItem";
 import resetIcon from "../../icons/fileDirectory/home.svg";
-import { generatePrecedentApi, getAllBaseTemplates, getPrecedents, userProfile } from "../../apis";
+import { generatePrecedentDocumentsApi, getAllBaseTemplates, getPrecedents, userProfile } from "../../apis";
+import { downloadPreparedDocuments } from "../../utils/batchDocumentDownload";
 import LoadingPage from "./../../utils/LoadingPage";
 import { readBlobErrorMessage } from "./../../utils/utilFunc";
 import { toast } from "react-toastify";
@@ -52,6 +54,7 @@ const FileDirectoryModal = ({
   onSelectDocuments,
 }) => {
   const [loading, setLoading] = useState(false);
+  // Keep checked documents in the modal so folder navigation and search can share the selection.
   const [selectedDocuments, setSelectedDocuments] = useState(() => [...initialSelectedDocuments]);
   const selectionTree = useMemo(() => selectionTreeFor(selectionFiles), [selectionFiles]);
   const toggleDocument = (file) => {
@@ -62,7 +65,7 @@ const FileDirectoryModal = ({
       return [...previous, { kind: file.kind, documentId: file.id }];
     });
   };
-  const selectionProps = selectionMode ? { multiple: true, selectedDocuments, onToggleDocument: toggleDocument } : {};
+  const selectionProps = { multiple: true, selectedDocuments, onToggleDocument: toggleDocument };
   const [templateErrors, setTemplateErrors] = useState([]);
   const [precedent, setPrecedent] = useState({});
   const [selected, setSelected] = useState("");
@@ -78,6 +81,8 @@ const FileDirectoryModal = ({
   const [reset, setReset] = useState(false);
   const [initLoad, setInitLoad] = useState(true);
   const [submitted, setSubmitted] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmError, setConfirmError] = useState("");
 
   useEffect(() => {
     if (!selectionMode || !isOpen) return;
@@ -110,6 +115,7 @@ const FileDirectoryModal = ({
       onClose();
       return;
     }
+    setSelectedDocuments([]);
     setTemplateErrors([]);
     setSelected("");
     setSelectedBaseTemplate(null);
@@ -121,6 +127,9 @@ const FileDirectoryModal = ({
     setSearchTermForMainContent("");
     setModal({ name: "", type: "" });
     setSelectedFile(null);
+    setSubmitted(false);
+    setConfirmOpen(false);
+    setConfirmError("");
   };
 
   // function to transform data from object to array
@@ -339,7 +348,7 @@ const FileDirectoryModal = ({
     if (!isFile && hasFiles && !searchTermForMainContent) setIsFile(hasFiles);
   }, [files, searchTermForMainContent]);
 
-  // UseEffect to fetch data
+  // Workflow configuration supplies its own library. Matter generation loads the library for the active document type.
   useEffect(() => {
     if (selectionMode) {
       setTransformedData(generateRecursiveArray(selectionTree));
@@ -353,7 +362,7 @@ const FileDirectoryModal = ({
     updateInitialFiles();
   }, [modal?.type, updateInitialFiles, reset]);
 
-  // Global search across all folders when searchTermForMainContent length >= 2
+  // Search across all folders as soon as the filename search has text.
   const isGlobalSearch = searchTermForMainContent.trim().length >= 1;
 
   const globalSearchResults = useMemo(() => {
@@ -362,57 +371,103 @@ const FileDirectoryModal = ({
     return filterFilesBySearchTerm(allFiles, searchTermForMainContent);
   }, [isGlobalSearch, precedent, modal?.type, searchTermForMainContent]);
 
+  const allFilesById = useMemo(() => {
+    if (selectionMode || !precedent || !modal?.type) return new Map();
+    const list = getAllFilesWithBreadcrumbs(precedent, modal.type);
+    return new Map(list.map((item) => [item.id, item]));
+  }, [selectionMode, precedent, modal?.type]);
+
+  const selectedFilesForConfirm = useMemo(
+    () =>
+      selectedDocuments.map((doc) => {
+        const file = allFilesById.get(doc.documentId);
+        const ext = file?.contentType ? `.${file.contentType}` : "";
+        const raw = (file?.contentName || "").trim();
+        const displayName = raw ? (raw.toLowerCase().endsWith(ext.toLowerCase()) ? raw : `${raw}${ext}`) : `Document #${doc.documentId}`;
+        return {
+          id: doc.documentId,
+          name: displayName,
+          rawName: raw.toLowerCase(),
+          breadcrumb: file?.breadcrumb || "",
+        };
+      }),
+    [selectedDocuments, allFilesById],
+  );
+
+  const duplicateConfirmNames = useMemo(() => {
+    const counts = new Map();
+    selectedFilesForConfirm.forEach((item) => {
+      if (!item.rawName) return;
+      counts.set(item.rawName, (counts.get(item.rawName) || 0) + 1);
+    });
+    return new Set([...counts.entries()].filter(([, count]) => count > 1).map(([name]) => name));
+  }, [selectedFilesForConfirm]);
+
+  const openConfirmModal = () => {
+    if (loading || selectionMode) return;
+    setSubmitted(true);
+    setConfirmError("");
+    const isForm = modal?.type === "FORM";
+    if (!isForm && !selectedBaseTemplate) {
+      toast.error("No base template found.");
+      return;
+    }
+    if (!selectedDocuments.length) {
+      toast.warning("Please select at least one document.");
+      return;
+    }
+    setConfirmOpen(true);
+  };
+
   const generatePrecedent = async () => {
+    if (loading) return;
     setLoading(true);
     setSubmitted(true);
+    setConfirmError("");
     const isForm = modal?.type === "FORM";
     if (!isForm && !selectedBaseTemplate) {
       setLoading(false);
       toast.error("No base template found.");
       return;
     }
-    if (selectedFile) {
-      let obj = {
+    if (!selectedDocuments.length) {
+      toast.warning("Please select at least one document.");
+      setLoading(false);
+      return;
+    }
+    try {
+      // All selected Precedents use the same letterhead. Forms keep their own headers and footers.
+      const { data } = await generatePrecedentDocumentsApi({
         matterId: matterData?.id,
-        docId: selectedFile.id,
-        basePrecedentId: isForm ? "" : selectedBaseTemplate || "",
-        isForm: isForm,
-      };
-      try {
-        const { data } = await generatePrecedentApi(obj);
-        const downloadLink = document.createElement("a");
-        // The response is already a Blob carrying the content type the server
-        // declared. It used to be re-wrapped as a Word document regardless,
-        // which mistyped every PDF and spreadsheet - the extension on the
-        // download attribute was carrying it, and the blob type was a lie.
-        const objectUrl = window.URL.createObjectURL(data);
-        downloadLink.href = objectUrl;
-        downloadLink.download = `${selectedFile.contentName}.${selectedFile.contentType}`;
-        document.body.appendChild(downloadLink);
-        downloadLink.click();
-        document.body.removeChild(downloadLink);
-        // Object URLs are held until the document unloads, so each download
-        // otherwise kept its whole file in memory for the rest of the session.
-        window.URL.revokeObjectURL(objectUrl);
-        toast.success("file downloaded successfully");
-        onClosehandler();
-        setLoading(false);
-        setSubmitted(false);
-      } catch (error) {
-        console.error("error", error);
-        // The request asks for a blob, so a JSON error from the server arrives
-        // as a Blob and has to be read out of it rather than taken off
-        // error.response.data directly.
-        const details = await templateErrorDetails(error);
-        if (details) setTemplateErrors([details]);
-        else {
-          const message = await readBlobErrorMessage(error);
-          toast.error(message || "An error occurred. Unable to download file.");
-        }
-        setLoading(false);
+        basePrecedentId: isForm ? null : Number(selectedBaseTemplate),
+        isForm,
+        documentIds: selectedDocuments.map((doc) => doc.documentId),
+      });
+      // Decode the prepared batch before starting separate browser downloads.
+      downloadPreparedDocuments(data?.documents);
+      toast.success(
+        selectedDocuments.length === 1
+          ? "File downloaded successfully."
+          : `${selectedDocuments.length} documents downloaded.`,
+      );
+      setConfirmOpen(false);
+      onClosehandler();
+      setLoading(false);
+      setSubmitted(false);
+    } catch (error) {
+      console.error("error", error);
+      // Show merge-field validation details in the modal and report other failures in a toast.
+      const details = await templateErrorDetails(error);
+      if (details) setTemplateErrors([details]);
+      else {
+        const message =
+          error?.response?.data?.message ||
+          error?.response?.data?.error?.message ||
+          (await readBlobErrorMessage(error));
+        const finalMessage = message || "An error occurred. Unable to download selected documents.";
+        setConfirmError(finalMessage);
+        toast.error(finalMessage);
       }
-    } else {
-      toast.warning("Please select any document.");
       setLoading(false);
     }
   };
@@ -520,6 +575,34 @@ const FileDirectoryModal = ({
               </div>
             )}
 
+            {!selectionMode && (
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 px-1">
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                  <span className="small text-muted" role="status">
+                    Selected {selectedDocuments.length} / {maxSelections}
+                  </span>
+                  {selectedDocuments.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 text-decoration-none"
+                      onClick={() => setSelectedDocuments([])}
+                      disabled={loading}
+                    >
+                      Clear selection
+                    </button>
+                  )}
+                  {selectedDocuments.length >= maxSelections && (
+                    <span className="small text-warning" role="status">
+                      Selection limit reached.
+                    </span>
+                  )}
+                </div>
+                <span className="small text-muted">
+                  Allow multiple downloads in your browser if prompted.
+                </span>
+              </div>
+            )}
+
             <div className="file_directory_modal-flex">
               <div className="file_directory_sidebar">
                 <div className="file_directory_search-box">
@@ -596,12 +679,33 @@ const FileDirectoryModal = ({
             <button
               type="button"
               className="btn btn-primary px-4"
-              onClick={selectionMode ? () => onSelectDocuments([...selectedDocuments]) : generatePrecedent}
+              disabled={loading || (selectionMode ? false : !selectedDocuments.length)}
+              onClick={selectionMode ? () => onSelectDocuments([...selectedDocuments]) : openConfirmModal}
             >
-              {selectionMode ? `Use selected documents (${selectedDocuments.length})` : "Generate"}
+              {selectionMode
+                ? `Use selected documents (${selectedDocuments.length})`
+                : loading
+                  ? "Preparing documents…"
+                  : `Generate Documents (${selectedDocuments.length})`}
             </button>
           </div>
         </div>
+      )}
+
+      {!selectionMode && (
+        <DocumentGenerationConfirmation
+          isOpen={confirmOpen}
+          onBack={() => setConfirmOpen(false)}
+          onConfirm={generatePrecedent}
+          busy={loading}
+          error={confirmError}
+          matterNumber={matterData?.matterNumber || matterData?.id}
+          documents={selectedFilesForConfirm.map((item) => ({
+            id: item.id,
+            name: item.name,
+            path: duplicateConfirmNames.has(item.rawName) ? item.breadcrumb : "",
+          }))}
+        />
       )}
     </div>
   );
