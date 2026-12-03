@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   Dropdown,
@@ -9,14 +9,19 @@ import {
   ModalBody,
   ModalHeader,
   Progress,
+  Spinner,
   UncontrolledDropdown,
 } from "reactstrap";
 import WorkflowDocumentsModal from "./WorkflowDocumentsModal";
 import TaskCommentsSection from "./TaskCommentsSection";
 import TaskLinkedDocumentsSection from "./TaskLinkedDocumentsSection";
+import TemplateErrorModal from "../../TemplateErrors/TemplateErrorModal";
+import { templateErrorDetails } from "../../TemplateErrors/templateErrors";
 import { toast } from "react-toastify";
 import { API_BASE_URL } from "pages/Edge/apis";
 import { checkHasPermission, formatDateFunc } from "pages/Edge/utils/utilFunc";
+import { downloadPreparedDocuments } from "pages/Edge/utils/batchDocumentDownload";
+import { canGenerate, documentError, documentKey, requestTaskDocumentBatch, taskDocumentsEndpoint } from "./taskDocuments";
 import { ACTION_ICON, ACTION_LABEL, actionsFor, progressColour, statusMeta, statusOf, STATUS, toDateInputValue } from "./taskStatus";
 
 const DUE_BADGE = {
@@ -81,6 +86,14 @@ const TaskGroupModal = (props) => {
 
   const [documentsTask, setDocumentsTask] = useState(null);
   const [loadedDocs, setLoadedDocs] = useState(null);
+  const [selectedDocumentKeys, setSelectedDocumentKeys] = useState(() => new Set());
+  const [generatingDocuments, setGeneratingDocuments] = useState(false);
+  const [documentTemplateErrors, setDocumentTemplateErrors] = useState([]);
+  const documentGeneration = useRef(null);
+  const handleDocumentsLoaded = useCallback((data) => {
+    setLoadedDocs(data);
+    if (!data) setSelectedDocumentKeys(new Set());
+  }, []);
   const [dueFilter, setDueFilter] = useState("ALL");
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState(null);
@@ -137,6 +150,49 @@ const TaskGroupModal = (props) => {
   }, [isOpen, selectedTaskId, filteredTasks]);
 
   const selectedTask = useMemo(() => filteredTasks.find((t) => t.id === selectedTaskId) || null, [filteredTasks, selectedTaskId]);
+  const currentTaskDocs = loadedDocs?.taskId === selectedTask?.id ? loadedDocs : null;
+  const documentsToGenerate = currentTaskDocs?.documents.filter(
+    (document) => canGenerate(document) && selectedDocumentKeys.has(documentKey(document)),
+  ) || [];
+
+  // Discard late responses when the task or matter changes, or the detail dialog closes.
+  useEffect(() => {
+    setGeneratingDocuments(false);
+    setDocumentTemplateErrors([]);
+    return () => {
+      documentGeneration.current?.abort();
+      documentGeneration.current = null;
+    };
+  }, [isOpen, matter?.id, selectedTask?.id]);
+
+  const generateSelectedDocuments = async () => {
+    if (documentGeneration.current || !matter?.id || !currentTaskDocs?.checksum || !documentsToGenerate.length) return;
+    const controller = new AbortController();
+    documentGeneration.current = controller;
+    setGeneratingDocuments(true);
+    setDocumentTemplateErrors([]);
+    try {
+      const endpoint = taskDocumentsEndpoint(matter.id, selectedTask.id);
+      const outputs = await requestTaskDocumentBatch(endpoint, currentTaskDocs.checksum, documentsToGenerate, controller.signal);
+      if (controller.signal.aborted) return;
+      downloadPreparedDocuments(outputs);
+      toast.success("Document downloads started. Review them before uploading through the Veeto plugin.");
+    } catch (error) {
+      const validation = await templateErrorDetails(error);
+      if (controller.signal.aborted) return;
+      if (validation) {
+        setDocumentTemplateErrors([validation]);
+      } else {
+        const message = await documentError(error);
+        if (!controller.signal.aborted) toast.error(message);
+      }
+    } finally {
+      if (documentGeneration.current === controller) {
+        documentGeneration.current = null;
+        setGeneratingDocuments(false);
+      }
+    }
+  };
 
   // Sync documentsTask with refreshed task data if open.
   const activeDocumentsTask = useMemo(() => {
@@ -315,23 +371,37 @@ const TaskGroupModal = (props) => {
               taskId={selectedTask.id}
               links={selectedTask.documentLinks}
               isOpen={isOpen}
-              onLoaded={setLoadedDocs}
+              onLoaded={handleDocumentsLoaded}
+              selected={selectedDocumentKeys}
+              setSelected={setSelectedDocumentKeys}
+              generating={generatingDocuments}
             />
-            <Button
-              size="sm"
-              color="primary"
-              outline
-              onClick={() => {
-                if (!(selectedTask.documentLinks?.length > 0)) {
-                  toast.info("No documents are linked to this task.");
-                  return;
-                }
-                setDocumentsTask(selectedTask);
-              }}
-            >
-              <i className="ri-attachment-line me-1" />
-              Documents ({selectedTask.documentLinks?.length || 0})
-            </Button>
+            <div className="d-flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                color="primary"
+                outline
+                disabled={generatingDocuments}
+                onClick={() => {
+                  if (!(selectedTask.documentLinks?.length > 0)) {
+                    toast.info("No documents are linked to this task.");
+                    return;
+                  }
+                  setDocumentsTask(selectedTask);
+                }}
+              >
+                <i className="ri-attachment-line me-1" />
+                Documents ({selectedTask.documentLinks?.length || 0})
+              </Button>
+              <Button
+                size="sm"
+                color="primary"
+                disabled={generatingDocuments || !currentTaskDocs?.checksum || !documentsToGenerate.length}
+                onClick={generateSelectedDocuments}
+              >
+                {generatingDocuments ? <><Spinner size="sm" className="me-1" />Generating…</> : "Generate & Download"}
+              </Button>
+            </div>
           </div>
 
           <div className="col-sm-6 col-md-3">
@@ -535,11 +605,14 @@ const TaskGroupModal = (props) => {
         </ModalBody>
       </Modal>
 
+      <TemplateErrorModal errors={documentTemplateErrors} onClose={() => setDocumentTemplateErrors([])} />
       {activeDocumentsTask && matter && (
         <WorkflowDocumentsModal
           task={activeDocumentsTask}
           matter={matter}
           initialData={loadedDocs?.taskId === activeDocumentsTask.id ? loadedDocs : null}
+          selected={selectedDocumentKeys}
+          setSelected={setSelectedDocumentKeys}
           onClose={() => setDocumentsTask(null)}
           onChanged={onChanged}
         />
