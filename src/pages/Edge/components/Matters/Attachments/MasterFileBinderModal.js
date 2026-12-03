@@ -484,11 +484,13 @@ const MasterFileBinderModal = ({
     if (!itemToDownload) return;
     downloadMatterAttach(itemToDownload.attachmentId).then((res) => {
       let filename = itemToDownload.name;
+      const ext = itemToDownload.fileExtension?.trim();
       if (
-        itemToDownload.fileExtension &&
-        !filename.toLowerCase().endsWith("." + itemToDownload.fileExtension.toLowerCase())
+        ext &&
+        ext.toLowerCase() !== "other" &&
+        !filename.toLowerCase().endsWith("." + ext.toLowerCase())
       ) {
-        filename = filename + "." + itemToDownload.fileExtension;
+        filename = filename + "." + ext;
       }
       fileDownload(res.data, filename);
     });

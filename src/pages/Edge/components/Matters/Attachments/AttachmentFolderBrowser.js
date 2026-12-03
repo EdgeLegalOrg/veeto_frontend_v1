@@ -65,8 +65,11 @@ const initials = (name) =>
     .map((part) => part[0])
     .join("")
     .toUpperCase();
-const fileName = (file) =>
-  file.type && !file.name?.toLowerCase().endsWith(`.${file.type.toLowerCase()}`) ? `${file.name}.${file.type}` : file.name;
+const fileName = (file) => {
+  const ext = file?.type?.trim();
+  if (!ext || ext.toLowerCase() === "other") return file?.name;
+  return !file.name?.toLowerCase().endsWith(`.${ext.toLowerCase()}`) ? `${file.name}.${ext}` : file.name;
+};
 const EmailContext = ({ email }) => {
   if (!email) return null;
   const direction = normalizeEmailDirection(email.direction);
