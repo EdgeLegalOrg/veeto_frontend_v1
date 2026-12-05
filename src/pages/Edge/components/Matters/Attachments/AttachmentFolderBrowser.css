@@ -1,4 +1,5 @@
 .matter-folder-browser {
+  position: relative;
   border: 1px solid #e9ebec;
   border-radius: 6px;
   background: #fff;
@@ -441,4 +442,36 @@
 }
 .document-folder-active-file .email-tree-paperclip {
   background-color: var(--vz-primary-bg-subtle, #edf2ff);
+}
+
+/* Make the destination explicit while a drag is over the tree or contents. */
+.matter-folder-browser .folder-drop-target,
+.matter-folder-browser .folder-drop-target > td {
+  background-color: #e8f1ff;
+  box-shadow: inset 0 2px #3276d2, inset 0 -2px #3276d2;
+}
+.matter-folder-browser .folder-drop-blocked,
+.matter-folder-browser .folder-drop-blocked > td,
+.matter-folder-contents.drop-blocked {
+  background-color: #fff1f2;
+  box-shadow: inset 0 2px #bd3345, inset 0 -2px #bd3345;
+}
+.matter-folder-drop-feedback {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  right: 0.5rem;
+  z-index: 10;
+  pointer-events: none;
+  border-radius: 4px;
+  padding: 0.65rem 1rem;
+  background: #e8f1ff;
+  color: #174b94;
+  border: 1px solid #3276d2;
+  overflow-wrap: anywhere;
+}
+.matter-folder-drop-feedback.is-blocked {
+  background: #fff1f2;
+  color: #9c2031;
+  border-color: #bd3345;
 }
