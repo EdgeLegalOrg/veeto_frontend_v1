@@ -21,6 +21,10 @@ const FileFolderTree = ({
   canDrop,
   canDropFolder,
   onDrop,
+  dropIndicator,
+  onFolderDragOver,
+  onFolderDragLeave,
+  onDropCancel,
   canDragFile,
   onFileDragStart,
   canDragFolder,
@@ -71,6 +75,7 @@ const FileFolderTree = ({
         onDrop={(event) => {
           event.preventDefault();
           event.stopPropagation();
+          onDropCancel?.();
         }}
       >
         <span className="matter-folder-tree-spacer" aria-hidden="true" />
@@ -105,14 +110,24 @@ const FileFolderTree = ({
       return (
         <li key={`folder-${folder.id}`} className="matter-folder-branch">
           <div
-            className="matter-folder-tree-row"
+            className={`matter-folder-tree-row ${dropIndicator?.id === folder.id ? dropIndicator.blocked ? "folder-drop-blocked" : "folder-drop-target" : ""}`}
+            title={dropIndicator?.id === folder.id ? dropIndicator.message : undefined}
             draggable={!!canDragFolder?.(folder)}
             onDragStart={(event) => onFolderDragStart?.(event, folder)}
             onDragOver={(event) => {
+              if (onFolderDragOver) { onFolderDragOver(event, folder.id); return; }
               if (canDrop && (!canDropFolder || canDropFolder(folder))) event.preventDefault();
             }}
+            onDragLeave={(event) => onFolderDragLeave?.(event, folder.id)}
             onDrop={(event) => {
-              if (!canDrop || (canDropFolder && !canDropFolder(folder))) { event.preventDefault(); event.stopPropagation(); return; }
+              if (!canDrop) {
+                event.preventDefault();
+                event.stopPropagation();
+                onDropCancel?.();
+                return;
+              }
+              if (onFolderDragOver) { onDrop?.(event, folder.id); return; }
+              if (canDropFolder && !canDropFolder(folder)) { event.preventDefault(); event.stopPropagation(); return; }
               onDrop?.(event, folder.id);
             }}
           >
