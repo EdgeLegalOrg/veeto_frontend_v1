@@ -12,7 +12,9 @@ import FileFolderTree from "../../DocumentFolders/FileFolderTree";
 import { documentComparator, documentTimestamp } from "../../DocumentFolders/documentSort";
 import FolderUploadPicker from "../../DocumentFolders/FolderUploadPicker";
 import MasterFileBinderModal from "./MasterFileBinderModal";
+import MatterAttachmentRootsModal from "./MatterAttachmentRootsModal";
 import AttachmentTypeIcon from "./AttachmentTypeIcon";
+import { VIEWADMINTAB } from "../../../utils/RightConstants";
 import "./AttachmentFolderBrowser.css";
 
 const contextType = "MATTER_ATTACHMENT";
@@ -110,7 +112,7 @@ const Uploader = ({ file }) =>
     "—"
   );
 
-/** Storage-backed folder tree and compact file table; moves never cross a matter/storage root. */
+/** Storage-backed folder tree and compact file table; moves stay within the document owner and compatible storage. */
 const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
   const matterId = data?.id;
   const configuredStorage = useSelector(selectStorageType);
@@ -135,7 +137,12 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
   const [uploads, setUploads] = useState([]);
   const [uploadTarget, setUploadTarget] = useState(null);
   const [binder, setBinder] = useState(null);
-  const [dragOver, setDragOver] = useState(false);
+  const [operationError, setOperationError] = useState("");
+  const [moveFailures, setMoveFailures] = useState([]);
+  const [rootsOpen, setRootsOpen] = useState(false);
+  const isAdmin = checkHasPermission(VIEWADMINTAB);
+  const [dropIndicator, setDropIndicator] = useState(null);
+  const draggedItem = useRef(null);
   const uploadKey = useRef(0);
   const sequence = useRef(0);
   const [registration, setRegistration] = useState({ running: false, paused: false, checked: 0, total: 0 });
@@ -400,15 +407,21 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
   const perform = async (operation, message, refreshMatter = false) => {
     if (mutationBusy) return;
     setBusy(true);
+    setOperationError("");
     try {
       await operation();
       toast.success(message);
       setDialog(null);
     } catch (error) {
-      toast.error(errorMessage(error));
+      const message = errorMessage(error);
+      setOperationError(message);
+      toast.error(message);
     } finally {
-      await refreshAfterChange(refreshMatter);
-      setBusy(false);
+      try {
+        await refreshAfterChange(refreshMatter);
+      } finally {
+        setBusy(false);
+      }
     }
   };
   const descendants = (id) => {
@@ -510,16 +523,14 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
     }
     return names.join(" / ");
   };
-  const rootOf = (id) => {
-    const seen = new Set();
-    while (id && !seen.has(id)) {
-      seen.add(id);
-      const folder = folders.find((item) => item.id === id);
-      if (!folder?.parentId) return id;
-      id = folder.parentId;
-    }
-    return null;
+  const compatibleDestination = (sourceId, target) => {
+    const source = folders.find((folder) => folder.id === sourceId);
+    return source && source.provider === target.provider && source.storageConfigId === target.storageConfigId;
   };
+  const selectedMovableFiles = [...selected].map((id) => filesById.get(id));
+  const canMoveSelected = selectedMovableFiles.length > 0 && selectedEmailFolders.size === 0 &&
+    selectedMovableFiles.every((file) => file?.folderId && !fileLocked(file));
+
   const queueUploads = (localFiles, target) => {
     if (!canEdit || mutationBusy) return;
     if (emailLocks.within.has(target)) {
@@ -541,15 +552,49 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
     setUploadTarget(target);
     setDialog({ type: "UPLOAD" });
   };
+  const startDrag = (event, item) => {
+    draggedItem.current = item;
+    setDropIndicator(null);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("application/x-veeto-attachment", JSON.stringify({ ...item, matterId }));
+  };
+  const dropReason = (destination) => {
+    if (!canEdit || mutationBusy) return "Moving is unavailable.";
+    if (!destination) return "Choose a registered folder.";
+    if (emailLocks.within.has(destination)) return "Email folders are read-only.";
+    const source = draggedItem.current;
+    if (!source) return "";
+    const target = folders.find((folder) => folder.id === destination);
+    const sourceFolder = source.folderId ?? filesById.get(source.fileId)?.folderId;
+    if (!compatibleDestination(sourceFolder, target || {})) return "Choose a folder in the same storage configuration.";
+    if (source.folderId && descendants(source.folderId).has(destination)) return "Cannot move into itself or a subfolder.";
+    const parent = source.folderId ? folders.find((folder) => folder.id === source.folderId)?.parentId : sourceFolder;
+    return parent === destination ? "Already in this folder." : "";
+  };
+  const highlightDrop = (event, destination) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const reason = dropReason(destination);
+    const moving = !!draggedItem.current || event.dataTransfer.types.includes("application/x-veeto-attachment");
+    event.dataTransfer.dropEffect = reason ? "none" : moving ? "move" : "copy";
+    const message = reason || `${moving ? "Move" : "Upload"} to ${location(destination)}`;
+    setDropIndicator((previous) => previous?.id === destination && previous.message === message
+      ? previous : { id: destination, message, blocked: !!reason });
+  };
+  const leaveDrop = (event, destination) => {
+    if (event.currentTarget.contains(event.relatedTarget)) return;
+    setDropIndicator((previous) => previous?.id === destination ? null : previous);
+  };
+  const endDrag = () => {
+    draggedItem.current = null;
+    setDropIndicator(null);
+  };
   const drop = (event, destination) => {
     event.preventDefault();
     event.stopPropagation();
-    setDragOver(false);
-    if (!canEdit || mutationBusy || !destination) return;
-    if (emailLocks.within.has(destination)) {
-      toast.info("Email folders are read-only.");
-      return;
-    }
+    const reason = dropReason(destination);
+    endDrag();
+    if (reason) { toast.warning(reason); return; }
     const raw = event.dataTransfer.getData("application/x-veeto-attachment");
     if (raw) {
       try {
@@ -571,7 +616,7 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
             return;
           }
           if (draggedFolder.parentId === destination) return;
-          setDialog({ type: "MOVE_FOLDER", item: draggedFolder });
+          openDialog("MOVE_FOLDER", draggedFolder);
           setValue(String(destination));
           return;
         }
@@ -635,13 +680,47 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
     }
   };
   const openDialog = (type, item) => {
+    setMoveFailures([]);
+    setOperationError("");
     setDialog({ type, item });
-    setValue(type === "MOVE" || type === "MOVE_FOLDER" ? "" : type === "RENAME" ? cleanFolderName(item.name) : item?.name || "");
+    setValue(type === "MOVE" || type === "MOVE_FILES" || type === "MOVE_FOLDER" ? "" : type === "RENAME" ? cleanFolderName(item.name) : item?.name || "");
+  };
+  const moveSelectedFiles = async () => {
+    if (mutationBusy || !value) return;
+    setBusy(true);
+    setMoveFailures([]);
+    setOperationError("");
+    try {
+      const { data } = await api.moveFiles(dialog.item.fileIds, Number(value));
+      const failures = data.filter((result) => !result.moved);
+      const moved = data.filter((result) => result.moved).map((result) => result.fileId);
+      if (moved.length) {
+        toast.success(`${moved.length} file(s) moved.`);
+        setSelected((previous) => new Set([...previous].filter((id) => !moved.includes(id))));
+      }
+      if (failures.length) {
+        setMoveFailures(failures);
+        setDialog((previous) => ({ ...previous, item: { ...previous.item, fileIds: failures.map((result) => result.fileId) } }));
+      } else {
+        setDialog(null);
+      }
+    } catch (error) {
+      const message = errorMessage(error);
+      setOperationError(message);
+      toast.error(message);
+    } finally {
+      try {
+        await refreshAfterChange();
+      } finally {
+        setBusy(false);
+      }
+    }
   };
   const saveDialog = () => {
     if (dialog.type === "CREATE") perform(() => api.create(folderId, value.trim()), "Folder created.");
     if (dialog.type === "RENAME") perform(() => api.rename(dialog.item, value.trim()), "Folder renamed.");
     if (dialog.type === "RENAME_FILE") perform(() => api.renameFile(dialog.item.id, value.trim()), "File renamed.", true);
+    if (dialog.type === "MOVE_FILES") moveSelectedFiles();
     if (dialog.type === "MOVE") perform(() => api.move(dialog.item.id, Number(value)), "File moved.");
     if (dialog.type === "MOVE_FOLDER") perform(() => api.moveFolder(dialog.item, Number(value)), "Folder moved.");
     if (dialog.type === "DELETE_FOLDER") perform(() => api.remove(dialog.item.id), "Folder deleted.");
@@ -743,8 +822,7 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
         .join(" ")}
       draggable={canEdit && !fileLocked(file) && !!file.folderId && !mutationBusy}
       onDragStart={(event) => {
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("application/x-veeto-attachment", JSON.stringify({ fileId: file.id, matterId }));
+        startDrag(event, { fileId: file.id });
       }}
     >
       <td>
@@ -792,11 +870,19 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
   );
 
   return (
-    <div className="matter-folder-browser" aria-busy={busy || refreshing}>
+    <div className="matter-folder-browser" aria-busy={busy || refreshing} onDragEnd={endDrag}
+      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDropIndicator(null); }}>
+      {operationError && !dialog && <div className="alert alert-danger m-2" role="alert">{operationError}</div>}
+      {dropIndicator && <div className={`matter-folder-drop-feedback ${dropIndicator.blocked ? "is-blocked" : ""}`} role="status">{dropIndicator.message}</div>}
       <div className="matter-folder-toolbar">
         <Button size="sm" outline color="primary" disabled={busy || refreshing} onClick={() => load(true)}>
           {refreshing ? "Refreshing…" : "Refresh"}
         </Button>
+        {isAdmin && (
+          <Button size="sm" outline color="warning" disabled={busy || refreshing} onClick={() => setRootsOpen(true)}>
+            Manage roots
+          </Button>
+        )}
         {canEdit && (
           <>
             <Button size="sm" color="primary" disabled={mutationBusy || !current || currentLocked} onClick={() => openDialog("CREATE")}>
@@ -833,6 +919,12 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
               Move folder
             </Button>
           </>
+        )}
+        {canEdit && (
+          <Button size="sm" outline color="primary" disabled={mutationBusy || !canMoveSelected}
+            onClick={() => openDialog("MOVE_FILES", { fileIds: selectedMovableFiles.map((file) => file.id), name: `${selectedMovableFiles.length} selected files` })}>
+            Move selected files
+          </Button>
         )}
         {canDelete && (
           <>
@@ -940,27 +1032,24 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
             canDrop={canEdit && !mutationBusy}
             canDropFolder={(folder) => !emailLocks.within.has(folder.id)}
             onDrop={drop}
+            dropIndicator={dropIndicator}
+            onFolderDragOver={highlightDrop}
+            onFolderDragLeave={leaveDrop}
+            onDropCancel={endDrag}
             canDragFile={(file) => canEdit && !fileLocked(file) && knownFolderIds.has(file.folderId) && !mutationBusy}
             onFileDragStart={(event, file) => {
-              event.dataTransfer.effectAllowed = "move";
-              event.dataTransfer.setData("application/x-veeto-attachment", JSON.stringify({ fileId: file.id, matterId }));
+              startDrag(event, { fileId: file.id });
             }}
             canDragFolder={(folder) => canEdit && !mutationBusy && !!folder.parentId && !emailLocks.within.has(folder.id)}
             onFolderDragStart={(event, folder) => {
-              event.dataTransfer.effectAllowed = "move";
-              event.dataTransfer.setData("application/x-veeto-attachment", JSON.stringify({ folderId: folder.id, matterId }));
+              startDrag(event, { folderId: folder.id });
             }}
           />
         </nav>
         <div
-          className={`matter-folder-contents ${dragOver ? "drag-over" : ""}`}
-          onDragOver={(event) => {
-            if (canEdit && folderId && !currentLocked) {
-              event.preventDefault();
-              setDragOver(true);
-            }
-          }}
-          onDragLeave={() => setDragOver(false)}
+          className={`matter-folder-contents ${dropIndicator?.id === folderId ? dropIndicator.blocked ? "drop-blocked" : "drag-over" : ""}`}
+          onDragOver={(event) => highlightDrop(event, folderId)}
+          onDragLeave={(event) => leaveDrop(event, folderId)}
           onDrop={(event) => drop(event, folderId)}
         >
           <div className="small text-muted mb-2">
@@ -1027,12 +1116,13 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
                     return (
                       <tr
                         key={`folder-${folder.id}`}
+                        className={dropIndicator?.id === folder.id ? dropIndicator.blocked ? "folder-drop-blocked" : "folder-drop-target" : ""}
                         draggable={canEdit && !mutationBusy && !!folder.parentId && !emailLocks.within.has(folder.id)}
                         onDragStart={(event) => {
-                          event.dataTransfer.effectAllowed = "move";
-                          event.dataTransfer.setData("application/x-veeto-attachment", JSON.stringify({ folderId: folder.id, matterId }));
+                          startDrag(event, { folderId: folder.id });
                         }}
-                        onDragOver={(event) => event.preventDefault()}
+                        onDragOver={(event) => highlightDrop(event, folder.id)}
+                        onDragLeave={(event) => leaveDrop(event, folder.id)}
                         onDrop={(event) => drop(event, folder.id)}
                       >
                         <td>
@@ -1193,6 +1283,7 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
               RENAME: "Rename folder",
               RENAME_FILE: "Rename file",
               MOVE: "Move file",
+              MOVE_FILES: "Move selected files",
               MOVE_FOLDER: "Move folder",
               UPLOAD: "Upload files",
               DELETE_FOLDER: "Delete empty folder",
@@ -1201,6 +1292,7 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
           }
         </ModalHeader>
         <ModalBody>
+          {operationError && <div className="alert alert-danger" role="alert">{operationError}</div>}
           {["CREATE", "RENAME", "RENAME_FILE"].includes(dialog?.type) && (
             <>
               <label htmlFor="matter-folder-name" className="form-label">
@@ -1216,12 +1308,19 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
               />
             </>
           )}
-          {dialog?.type === "MOVE" && (
+          {["MOVE", "MOVE_FILES"].includes(dialog?.type) && (
             <>
               <div className="matter-folder-dialog-context mb-3">
                 <span className="matter-folder-dialog-caption">File</span>
                 <span>{dialog.item.name}</span>
               </div>
+              {moveFailures.length > 0 && (
+                <div className="alert alert-warning" role="alert">
+                  <ul className="mb-0">{moveFailures.map((result) => (
+                    <li key={result.fileId}>{filesById.get(result.fileId)?.name || `File #${result.fileId}`} — {result.message}</li>
+                  ))}</ul>
+                </div>
+              )}
               <label htmlFor="matter-folder-destination" className="form-label">
                 Destination folder
               </label>
@@ -1236,7 +1335,9 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
                 {folders
                   .filter(
                     (folder) =>
-                      rootOf(folder.id) === rootOf(dialog.item.folderId) &&
+                      (dialog.type === "MOVE_FILES"
+                        ? dialog.item.fileIds.every((id) => compatibleDestination(filesById.get(id)?.folderId, folder))
+                        : compatibleDestination(dialog.item.folderId, folder)) &&
                       !emailLocks.within.has(folder.id) &&
                       folder.id !== dialog.item.folderId,
                   )
@@ -1276,7 +1377,7 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
                 {folders
                   .filter(
                     (folder) =>
-                      rootOf(folder.id) === rootOf(dialog.item.id) &&
+                      compatibleDestination(dialog.item.id, folder) &&
                       !emailLocks.within.has(folder.id) &&
                       !descendants(dialog.item.id).has(folder.id) &&
                       folder.id !== dialog.item.parentId,
@@ -1346,7 +1447,7 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
             color={dialog?.type?.startsWith("DELETE") ? "danger" : "primary"}
             disabled={
               busy ||
-              (["CREATE", "RENAME", "RENAME_FILE", "MOVE", "MOVE_FOLDER"].includes(dialog?.type) && !value.trim()) ||
+              (["CREATE", "RENAME", "RENAME_FILE", "MOVE", "MOVE_FILES", "MOVE_FOLDER"].includes(dialog?.type) && !value.trim()) ||
               (dialog?.type === "UPLOAD" && (mutationBusy || !uploads.length || uploads.some((entry) => !entry.name.trim())))
             }
             onClick={dialog?.type === "UPLOAD" ? upload : saveDialog}
@@ -1371,6 +1472,15 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
           matterData={data}
           initialAttachmentId={binder.focus}
           initialSelectedIds={binder.ids}
+        />
+      )}
+      {isAdmin && (
+        <MatterAttachmentRootsModal
+          isOpen={rootsOpen}
+          matterId={matterId}
+          matterNumber={data?.matterNumber}
+          onClose={() => setRootsOpen(false)}
+          onChanged={() => load()}
         />
       )}
     </div>

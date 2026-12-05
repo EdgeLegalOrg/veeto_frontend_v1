@@ -12,6 +12,7 @@ export const documentFoldersApi = (contextType, contextId) => {
     rename: (folder, name) => API.patch(`${url}/folders/${folder.id}`, { name, version: folder.version }),
     moveFolder: (folder, parentId) => API.post(`${url}/folders/${folder.id}/move`, { parentId, version: folder.version }),
     remove: (id) => API.delete(`${url}/folders/${id}`),
+    moveFiles: (fileIds, folderId) => API.post(`${url}/files/move`, { fileIds, folderId }),
     move: (fileId, folderId) => API.post(`${url}/files/${fileId}/move`, { folderId }),
     renameFile: (id, name) => API.patch(`${url}/files/${id}`, { name }),
     deleteFile: (id) => API.delete(`${url}/files/${id}`),
