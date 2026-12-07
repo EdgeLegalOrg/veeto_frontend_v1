@@ -329,6 +329,16 @@ export const getInvoiceofMatter = (id) =>
 export const getUnpaidInvoiceOfMatter = (id) =>
   API.get(`/api/invoice/matter/${id}/final-unpaid?requestId=${uuidv1()}`);
 
+export const getInvoicePresentationOptions = (matterId, invoiceId) =>
+  API.get("/api/invoice/presentation-options", { params: { matterId, invoiceId } });
+
+export const previewMatterInvoice = (formData) =>
+  API.post("/api/invoice/preview-print", {
+    requestId: uuidv1(),
+    data: { ...formData, serviceLineList: Array.isArray(formData.serviceLineList)
+      ? formData.serviceLineList.map(normalizeInvoiceServiceLine) : formData.serviceLineList },
+  });
+
 export const getInvoiceById = (id) =>
   API.get(`/api/invoice/${id}?requestId=${uuidv1()}`);
 
