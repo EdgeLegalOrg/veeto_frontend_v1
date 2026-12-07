@@ -272,7 +272,7 @@ const DisclaimerList = (props) => {
   return (
     <Fragment>
       <div className="bg-light d-flex align-items-center justify-content-between p-2">
-        <h5 className="mb-0">Tax Disclaimers</h5>
+        <h5 className="mb-0">Standard Tax Disclaimers</h5>
         <div className="d-flex">
           <Button
             className="mx-1 d-flex"
@@ -554,7 +554,7 @@ const DisclaimerList = (props) => {
             toggle={() => setShowForm(false)}
             className="bg-light p-3"
           >
-            Add Tax Disclaimer
+            Add Standard Tax Disclaimer
           </ModalHeader>
           <ModalBody>
             <AddTaxDisclaimer
@@ -577,7 +577,7 @@ const DisclaimerList = (props) => {
             toggle={() => setShowEdit(false)}
             className="bg-light p-3"
           >
-            Edit Tax Disclaimer
+            Edit Standard Tax Disclaimer
           </ModalHeader>
           <ModalBody>
             <EditTaxDisclaimer

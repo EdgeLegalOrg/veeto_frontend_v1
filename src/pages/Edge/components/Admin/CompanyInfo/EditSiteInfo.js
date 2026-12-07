@@ -738,36 +738,6 @@ const EditSiteInfo = (props) => {
             <div className="col-md-4 mt-3"></div>
           </div>
         </div>
-
-        <div>
-          <div className="bg-light d-flex align-items-center justify-content-between p-3 mt-4 border">
-            <h5 className="mb-0">Preferred Tax Disclaimer</h5>
-          </div>
-
-          <div className="row">
-            <div className="col-md-6 mt-3">
-              <TextInputField
-                type="textarea"
-                label="Tax Invoice Disclaimer"
-                multiline
-                maxRows={3}
-                name="disclaimer"
-                placeholder="Tax Invoice Disclaimer"
-                value={formData.disclaimer}
-                onChange={handleFormChange}
-                required={requiredFields.indexOf("disclaimer") >= 0}
-                invalid={
-                  submitted && requiredFields.indexOf("disclaimer") >= 0
-                    ? true
-                    : false
-                }
-                invalidMessage={"Tax Invoice Disclaimer is required"}
-                maxLength={fieldLength["disclaimer".toLowerCase()]}
-              />
-            </div>
-            <div className="col-md-6 mt-3"></div>
-          </div>
-        </div>
       </div>
       <div className="d-flex align-items-center justify-content-end p-2 border-top">
         <Button

@@ -9,6 +9,11 @@ import {
   Modal,
   ModalHeader,
   ModalBody,
+  Nav,
+  NavItem,
+  NavLink,
+  TabContent,
+  TabPane,
 } from "reactstrap";
 import BreadCrumb from "../../../../../Components/Common/BreadCrumb";
 import fileDownload from "js-file-download";
@@ -32,6 +37,7 @@ import { AlertPopup } from "../../customComponents/CustomComponents";
 import "../../../stylesheets/ManageTemplate.css";
 import AddNewTemplate from "./AddNewTemplate";
 import EditTemplate from "./EditTemplate";
+import TaxInvoiceLetterheadsTab from "./TaxInvoiceLetterheadsTab";
 import { MdFilterAltOff, MdSearch } from "react-icons/md";
 import { AiOutlineClose } from "react-icons/ai";
 import { toast } from "react-toastify";
@@ -49,6 +55,7 @@ const initialFilter = {
 
 const BaseTemplatePage = () => {
   document.title = "Letterheads | Veeto";
+  const [activeTab, setActiveTab] = useState("document");
   const [templateList, setTemplateList] = useState([]);
   const [filterInput, setFilterInput] = useState(initialFilter);
   const [labelSort, setLabelSort] = useState("");
@@ -298,7 +305,30 @@ const BaseTemplatePage = () => {
       <div className="page-content">
         <Container fluid>
           <BreadCrumb title="Letterheads" pageTitle="Admin" />
-          <Card>
+          <Nav tabs className="nav-tabs-custom mb-3">
+            <NavItem>
+              <NavLink
+                className="pe-cursor"
+                active={activeTab === "document"}
+                onClick={() => setActiveTab("document")}
+              >
+                Document Letterheads
+              </NavLink>
+            </NavItem>
+            <NavItem>
+              <NavLink
+                className="pe-cursor"
+                active={activeTab === "invoice"}
+                onClick={() => setActiveTab("invoice")}
+              >
+                Tax Invoice Letterheads
+              </NavLink>
+            </NavItem>
+          </Nav>
+
+          <TabContent activeTab={activeTab}>
+            <TabPane tabId="document">
+              <Card>
             <div className="">
               <div className="bg-light d-flex align-items-center justify-content-between p-2">
                 <h5 className="mb-0">Letterheads</h5>
@@ -932,6 +962,11 @@ const BaseTemplatePage = () => {
 
             {loading && <LoadingPage />}
           </Card>
+            </TabPane>
+            <TabPane tabId="invoice">
+              {activeTab === "invoice" && <TaxInvoiceLetterheadsTab />}
+            </TabPane>
+          </TabContent>
         </Container>
       </div>
     </Fragment>

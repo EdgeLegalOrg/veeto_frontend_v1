@@ -15,7 +15,6 @@ import BreadCrumb from "../../../../../Components/Common/BreadCrumb";
 import { AlertPopup } from "../../customComponents/CustomComponents";
 import { validate } from "../../../utils/Validation";
 import {
-  API_BASE_URL,
   getAllBaseTemplates,
   getSiteInfo,
   updateSiteInfo,
@@ -27,6 +26,7 @@ import { convertSubstring, findDisplayname, updateLocalSiteInfo } from "../../..
 import AddressList from "./AddressList";
 import BankAccountList from "./BankAccountList";
 import DisclaimerList from "./DisclaimerList";
+import LimitedLiabilityNotice from "./LimitedLiabilityNotice";
 import XeroSetting from "./XeroSetting";
 import TimezoneSelect from "../TimezoneSelect";
 
@@ -58,7 +58,6 @@ const SiteInfoPage = () => {
   const [addressList, setAddressList] = useState([]);
   const [disclaimerList, setDisclaimerList] = useState([]);
   const [templateList, setTemplateList] = useState([]);
-  const [logoImg, setLogoImg] = useState({});
   // const [warningData, setWarningData] = useState('');
   // const [filterInput, setFilterInput] = useState(initialFilter);
   // const [showWarning, setShowWarning] = useState(false);
@@ -67,7 +66,6 @@ const SiteInfoPage = () => {
   const [loading, setLoading] = useState(true);
   const [requiredFields, setRequiredFields] = useState([]);
   const [submitted, setSubmitted] = useState(false);
-  const [editLogo, setEditLogo] = useState(false);
 
   const fetchRequired = () => {
     let arr = [];
@@ -146,18 +144,7 @@ const SiteInfoPage = () => {
 
   const handleFormChange = (e) => {
     const { name, value } = e.target;
-    if (name === "disclaimer") {
-      setSiteInfo({
-        ...siteInfo,
-        disclaimer: value,
-        preferredDisclaimer: {
-          ...siteInfo.preferredDisclaimer,
-          disclaimer: value,
-        },
-      });
-    } else {
-      setSiteInfo({ ...siteInfo, [name]: value });
-    }
+    setSiteInfo({ ...siteInfo, [name]: value });
   };
 
   const handleSubmit = async (e) => {
@@ -187,7 +174,6 @@ const SiteInfoPage = () => {
       let inputFormData = new FormData();
 
       inputFormData.append("siteInfoDetails", JSON.stringify(newData));
-      inputFormData.append("siteLogo", logoImg.file);
 
       const { data } = await updateSiteInfo(inputFormData);
       if (!data.success) {
@@ -202,7 +188,6 @@ const SiteInfoPage = () => {
       toast.error("Something went wrong please check console.");
       console.error(error);
     } finally {
-      setEditLogo(false);
       setLoading(false);
     }
   };
@@ -212,16 +197,6 @@ const SiteInfoPage = () => {
       ...siteInfo,
       defaultTemplateId: val.value,
       templateName: val.display,
-    });
-  };
-
-  const handleUploadFile = (e) => {
-    e.preventDefault();
-    let file = e.target.files[0];
-    setLogoImg({
-      ...logoImg,
-      file: file,
-      filename: file.name,
     });
   };
 
@@ -435,85 +410,6 @@ const SiteInfoPage = () => {
                       <TimezoneSelect value={siteInfo.timeZone} onChange={handleFormChange} />
                     </div>
                     <SiteFinancialYearFields value={siteInfo} onChange={handleFormChange} />
-                    {siteInfo.logoPath && !editLogo ? (
-                      <div className="col-md-3 mt-3">
-                        <div className="d-flex justify-content-between">
-                          <label>Site logo</label>{" "}
-                          <span
-                            className="text-primary pe-cursor"
-                            onClick={() => setEditLogo(true)}
-                          >
-                            Edit
-                          </span>
-                        </div>
-                        <div
-                          className="w-100 p-1 "
-                          style={{
-                            border: "1px solid #ced4da",
-                            borderRadius: "4px",
-                          }}
-                        >
-                          <img
-                            className="w-100"
-                            src={`${API_BASE_URL}${siteInfo.logoPath}`}
-                            alt="logo"
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="col-md-3 mt-3 position-relative">
-                        <TextInputField
-                          label="Site Logo"
-                          name="siteLogo"
-                          placeholder="Site Logo"
-                          type="file"
-                          // value={logoImg.filename ? logoImg.filename : ''}
-                          onChange={handleUploadFile}
-                          accept="image/*"
-                          required={requiredFields.indexOf("siteLogo") >= 0}
-                          invalid={
-                            submitted && requiredFields.indexOf("siteLogo") >= 0
-                              ? true
-                              : false
-                          }
-                          invalidMessage="Please enter site logo"
-                          // maxLength={fieldLength['phoneNumber1'.toLowerCase()]}
-                        />
-                        {siteInfo.logoPath && editLogo && (
-                          <span
-                            className="position-absolute text-primary pe-cursor"
-                            onClick={() => setEditLogo(false)}
-                            style={{ top: 0, right: "14px" }}
-                          >
-                            Cancel
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    <div className="col-md-3 mt-3"></div>
-                  </div>
-                  <div className="row">
-                    <div className="col-md-12 mt-3">
-                      <TextInputField
-                        type="textarea"
-                        label="Preferred Tax Disclaimer"
-                        name="disclaimer"
-                        placeholder="Preferred Tax Disclaimer"
-                        cols={2}
-                        value={
-                          siteInfo?.disclaimer || siteInfo?.preferredDisclaimer?.disclaimer || ""
-                        }
-                        onChange={handleFormChange}
-                        required={requiredFields.indexOf("disclaimer") >= 0}
-                        invalid={
-                          submitted && requiredFields.indexOf("disclaimer") >= 0
-                            ? true
-                            : false
-                        }
-                        invalidMessage="Please enter a valid Preferred Tax Disclaimer"
-                        // maxLength={fieldLength['email1'.toLowerCase()]}
-                      />
-                    </div>
                   </div>
                 </div>
               </div>
@@ -536,6 +432,15 @@ const SiteInfoPage = () => {
                   disclaimerList={disclaimerList}
                   siteInfo={siteInfo}
                   refresh={() => fetchSiteInfo()}
+                />
+              </div>
+              <div className="">
+                <LimitedLiabilityNotice
+                  key={siteInfo.siteId}
+                  siteInfo={siteInfo}
+                  onSaved={(siteId, limitedLiabilityNotice) => setSiteInfo((current) =>
+                    current.siteId === siteId ? { ...current, limitedLiabilityNotice } : current
+                  )}
                 />
               </div>
               <div className="">
