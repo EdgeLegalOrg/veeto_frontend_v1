@@ -14,16 +14,11 @@ import downArrow from "../../../images/downArrow.svg";
 import downArrowColoured from "../../../images/downArrowColoured.svg";
 import upArrowColoured from "../../../images/upArrowColoured.svg";
 import { MdFilterAltOff } from "react-icons/md";
-import AddNewBank from "./AddNewBank";
 import {
-  addNewBank,
   addNewDisclaimer,
-  deleteBankAccount,
   deleteDisclaimer,
-  updatePreferred,
 } from "../../../apis";
 import LoadingPage from "../../../utils/LoadingPage";
-import EditBankDetails from "./EditBankDetails";
 import { AlertPopup } from "../../customComponents/CustomComponents";
 import AddTaxDisclaimer from "./AddTaxDisclaimer";
 import EditTaxDisclaimer from "./EditTaxDisclaimer";
@@ -71,33 +66,6 @@ const DisclaimerList = (props) => {
       setShowForm(false);
       toast.error("Something went wrong please check console.");
       console.error(error);
-    }
-  };
-
-  const handlePreferred = async () => {
-    if (selectedDisclaimer) {
-      setLoading(true);
-
-      let newData = {
-        preferredDisclaimerId: selectedDisclaimer.id,
-      };
-
-      try {
-        const { data } = await updatePreferred(newData);
-        if (data.success) {
-          refresh();
-          setSelectedList([]);
-          setSelectedDisclaimer(null);
-        } else {
-          toast.error("Something went wrong, please try later");
-        }
-        setLoading(false);
-      } catch (error) {
-        setLoading(false);
-        console.error(error);
-      }
-    } else {
-      toast.warning("Please select one preferred disclaimer.");
     }
   };
 
@@ -234,7 +202,7 @@ const DisclaimerList = (props) => {
     if (!isPreferred) {
       setDeleteAlert(true);
     } else {
-      toast.warning("Preferred tax disclaimer could not be deleted.");
+      toast.warning("This disclaimer is referenced by existing site settings and cannot be deleted.");
     }
   };
 
@@ -298,13 +266,6 @@ const DisclaimerList = (props) => {
             </span>
             Edit
           </Button>
-          <Button
-            className="mx-1 d-flex"
-            onClick={handlePreferred}
-            color="success"
-          >
-            Set as Default
-          </Button>
         </div>
       </div>
 
@@ -320,9 +281,6 @@ const DisclaimerList = (props) => {
                 }
                 onChange={handleSelectAll}
               />
-            </th>
-            <th className="align-top">
-              <p>Default</p>
             </th>
             <th>
               <div
@@ -396,13 +354,6 @@ const DisclaimerList = (props) => {
                   onChange={() => handleSelect(disclaimer.id)}
                 />
               </td>
-              <td className="companySites-row-md">
-                <p className="mb-0">
-                  {siteInfo?.preferredDisclaimerId === disclaimer.id
-                    ? "Yes"
-                    : "No"}
-                </p>
-              </td>
               <td className="companySites-row-xlg">
                 <OverlayTrigger
                   key="bottom"
@@ -448,9 +399,6 @@ const DisclaimerList = (props) => {
                 }
                 onChange={handleSelectAll}
               />
-            </div>
-            <div className="companySites-tableCol-md">
-              <p>Default</p>
             </div>
             <div className="companySites-tableCol-xlg">
               <div
@@ -508,13 +456,6 @@ const DisclaimerList = (props) => {
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => handleSelect(disclaimer.id)}
                 />
-              </div>
-              <div className="companySites-row-md">
-                <p>
-                  {siteInfo?.preferredDisclaimerId === disclaimer.id
-                    ? "Yes"
-                    : "No"}
-                </p>
               </div>
               <div className="companySites-row-xlg">
                 <OverlayTrigger

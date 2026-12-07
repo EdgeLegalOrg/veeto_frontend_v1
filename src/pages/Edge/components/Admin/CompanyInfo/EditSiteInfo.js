@@ -58,15 +58,9 @@ const initAddress = {
   phoneNumber2: "",
 };
 
-const initDisclaimer = {
-  disclaimer: "",
-};
-
 const EditSiteInfo = (props) => {
   const { setShowEdit, refreshData, accTypeList } = props;
   const [formData, setFormData] = useState(initialData);
-  const [preferredDisclaimer, setPreferredDisclaimer] =
-    useState(initDisclaimer);
   const [preferredAccount, setPreferredAccount] = useState(initAcc);
   const [preferredAddress, setPreferredAddress] = useState(initAddress);
   const [tempSearchField, setTempSearchField] = useState(initAddress);
@@ -87,7 +81,8 @@ const EditSiteInfo = (props) => {
     let arr = [];
     JSON.parse(window.localStorage.getItem("metaData"))?.site_info?.fields?.map(
       (f) => {
-        if (f.mandatory) {
+        // Removed site controls must not leave invisible mandatory-field errors.
+        if (f.mandatory && !["siteLogo", "logoPath", "preferredDisclaimer", "preferredDisclaimerId", "preferredTaxDisclaimerId", "disclaimer"].includes(f.fieldName)) {
           arr.push(f.fieldName);
         }
       },
@@ -163,16 +158,17 @@ const EditSiteInfo = (props) => {
   }, []);
 
   useEffect(() => {
-    setFormData(props.selectedSite);
+    // Preferred disclaimer is no longer managed by this form.
+    const siteDetails = { ...props.selectedSite };
+    delete siteDetails.preferredDisclaimer;
+    delete siteDetails.preferredDisclaimerId;
+    setFormData(siteDetails);
     if (props?.selectedSite?.preferredSiteAddress) {
       setPreferredAddress(props?.selectedSite?.preferredSiteAddress);
       setTempSearchField(props?.selectedSite?.preferredSiteAddress);
     }
     if (props?.selectedSite?.preferredBankAccount) {
       setPreferredAccount(props?.selectedSite?.preferredBankAccount);
-    }
-    if (props?.selectedSite?.preferredDisclaimer) {
-      setPreferredDisclaimer(props?.selectedSite?.preferredDisclaimer);
     }
   }, [props.selectedSite]);
 
@@ -190,11 +186,6 @@ const EditSiteInfo = (props) => {
   const handleAccChange = (e) => {
     const { name, value } = e.target;
     setPreferredAccount({ ...preferredAccount, [name]: value });
-  };
-
-  const disclaimerChange = (e) => {
-    const { name, value } = e.target;
-    setPreferredDisclaimer({ ...preferredDisclaimer, [name]: value });
   };
 
   const handleSelectSuburb = (fieldName, obj) => {
@@ -344,13 +335,11 @@ const EditSiteInfo = (props) => {
     let updatedData = { ...formData };
     let updatedAdd = { ...tempSearchField };
     let updatedAcc = { ...preferredAccount };
-    let updatedDisclaimer = { ...preferredDisclaimer };
     delete updatedData["templateName"];
 
     const dataKeys = Object.keys(updatedData);
     const addKeys = Object.keys(updatedAdd);
     const accKeys = Object.keys(updatedAcc);
-    const disclamierKeys = Object.keys(updatedDisclaimer);
 
     dataKeys.forEach((key) => {
       if (updatedData[key] === "" || updatedData[key] === "None") {
@@ -370,17 +359,10 @@ const EditSiteInfo = (props) => {
       }
     });
 
-    disclamierKeys.forEach((key) => {
-      if (updatedDisclaimer[key] === "" || updatedDisclaimer[key] === "None") {
-        updatedDisclaimer = { ...updatedDisclaimer, [key]: null };
-      }
-    });
-
     let newData = {
       ...updatedData,
       preferredSiteAddress: updatedAdd,
       preferredBankAccount: updatedAcc,
-      preferredDisclaimer: updatedDisclaimer,
     };
 
     let formInfoData = new FormData();

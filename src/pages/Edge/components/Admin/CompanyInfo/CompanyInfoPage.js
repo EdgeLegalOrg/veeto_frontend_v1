@@ -607,7 +607,7 @@ function CompanyInfoPage(props) {
                 {companyData.logoPath && !editLogo ? (
                   <div className="col-md-3 my-2">
                     <div className="d-flex justify-content-between">
-                      <label>Site logo</label>{" "}
+                      <label>Company logo</label>{" "}
                       <span
                         className="text-primary pe-cursor"
                         onClick={() => setEditLogo(true)}
