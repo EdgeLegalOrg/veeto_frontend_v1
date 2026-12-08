@@ -17,6 +17,27 @@ import SessionsPage from "./SessionsPage";
 import FeedbackPage from "./FeedbackPage";
 import AuditPage from "./AuditPage";
 
+const ENVIRONMENT_NAMES = {
+  prod: "Production",
+  production: "Production",
+  uat: "UAT",
+  dev: "Development",
+  development: "Development",
+};
+
+/**
+ * Which environment this build belongs to, for the notice bar. Set at build time
+ * with REACT_APP_ENV_NAME (REACT_APP_MODE is the older name for the same thing).
+ * When neither is set the address of the page says where you are.
+ */
+const environmentName = () => {
+  const configured = (process.env.REACT_APP_ENV_NAME || process.env.REACT_APP_MODE || "").trim();
+  if (configured) {
+    return ENVIRONMENT_NAMES[configured.toLowerCase()] || configured;
+  }
+  return window.location.hostname;
+};
+
 /**
  * Everything under /admin-portal. Mounted as one route from Routes/index.js and
  * deliberately outside AuthProtected and the application layout: those belong
@@ -76,7 +97,8 @@ const Shell = ({ children }) => {
         </div>
       </header>
       <div className="ap-notice">
-        You are signed in as a platform administrator. What you change here affects every company.
+        You are signed in to <strong>{environmentName()}</strong> ({window.location.hostname}) as a platform administrator.
+        What you change here affects every company.
       </div>
       <main className="ap-main">{children}</main>
     </div>
