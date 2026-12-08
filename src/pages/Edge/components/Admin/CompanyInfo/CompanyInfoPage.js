@@ -64,8 +64,10 @@ function CompanyInfoPage(props) {
   const [logoImg, setLogoImg] = useState({});
   const [editLogo, setEditLogo] = useState(false);
 
-  const fetchCompanyData = async () => {
-    setLoading(true);
+  const fetchCompanyData = async (options = {}) => {
+    // A child action can own the page loader through the following refresh.
+    const showLoader = options?.silent !== true;
+    if (showLoader) setLoading(true);
     try {
       const { data } = await getCompanyInfo();
       if (data.success) {
@@ -73,11 +75,14 @@ function CompanyInfoPage(props) {
         setTempSearchField(data.data);
         setCompanyData(data.data);
       } else {
+        if (!showLoader) throw new Error("Unable to refresh the sites list.");
         toast.error("Something went wrong, please try later");
       }
-      setLoading(false);
+      if (showLoader) setLoading(false);
     } catch (error) {
-      setLoading(false);
+      if (showLoader) setLoading(false);
+      // Inline status actions report their own saved-but-refresh-failed message.
+      if (!showLoader) throw error;
       console.error(error);
     }
   };

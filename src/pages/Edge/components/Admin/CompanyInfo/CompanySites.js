@@ -1,4 +1,4 @@
-import React, { Fragment, useEffect, useState } from "react";
+import React, { Fragment, useEffect, useRef, useState } from "react";
 import { OverlayTrigger, Tooltip } from "react-bootstrap";
 import { BiEditAlt } from "react-icons/bi";
 import {
@@ -19,7 +19,7 @@ import ToggleSwitch from "../../../utils/ToggleSwitch";
 import { toast } from "react-toastify";
 import "../../../stylesheets/CompanyInfoPage.css";
 import LoadingPage from "../../../utils/LoadingPage";
-import { convertSubstring, formatDateFunc } from "../../../utils/utilFunc";
+import { convertSubstring, formatDateFunc, updateLocalSiteInfo } from "../../../utils/utilFunc";
 import AddNewSite from "./AddNewSite";
 import EditSiteInfo from "./EditSiteInfo";
 import TooltipWrapper from "../../../../../Components/Common/TooltipWrapper";
@@ -43,6 +43,8 @@ const CompanySites = (props) => {
   const [showEdit, setShowEdit] = useState(false);
   const [selectedSite, setSelectedSite] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [updatingSiteId, setUpdatingSiteId] = useState(null);
+  const statusRequestRef = useRef(null);
   const [sortOrder, setSortOrder] = useState("");
   const [sortField, setSortField] = useState("");
   const [labelSort, setLabelSort] = useState("");
@@ -60,31 +62,53 @@ const CompanySites = (props) => {
     fetchEnumList();
   }, [props.siteList]);
 
-  const handleActiveStatus = async (obj) => {
-    let newObj = {
-      ...obj,
-      activeStatus: !obj.activeStatus,
-    };
-
-    let formInfoData = new FormData();
-
-    formInfoData.append(
-      "siteInfoDetails",
-      JSON.stringify({
-        requestId: uuidv1(),
-        data: newObj,
-      })
-    );
-
+  const handleSiteStatus = async (obj, field) => {
+    const isMatterCreation = field === "allowNewMatterCreation";
+    if (isMatterCreation && typeof obj.allowNewMatterCreation !== "boolean") return;
+    // A ref guards a second activation before React renders the disabled state.
+    if (statusRequestRef.current !== null) return;
+    statusRequestRef.current = obj.siteId;
+    setUpdatingSiteId(obj.siteId);
+    let statusSaved = false;
     try {
-      const { data } = await updateSiteInfo(formInfoData);
-      if (data.success) {
-        refreshData();
+      const newObj = { ...obj, [field]: !obj[field] };
+      // Only an explicit new-matter toggle may update the flag. The expected
+      // value prevents an older list from overwriting another admin's change.
+      delete newObj.expectedAllowNewMatterCreation;
+      if (isMatterCreation) {
+        newObj.expectedAllowNewMatterCreation = obj.allowNewMatterCreation;
+        // This action does not edit the related bank/address/disclaimer records.
+        delete newObj.preferredBankAccount;
+        delete newObj.preferredSiteAddress;
+        delete newObj.preferredDisclaimer;
       } else {
-        toast.error("Something went wrong, please try later");
+        delete newObj.allowNewMatterCreation;
       }
+
+      const formInfoData = new FormData();
+      formInfoData.append("siteInfoDetails", JSON.stringify({ requestId: uuidv1(), data: newObj }));
+      const { data } = await updateSiteInfo(formInfoData);
+      if (!data.success) {
+        toast.error(data?.error?.message || "Unable to update site status. Please try again.");
+        return;
+      }
+      statusSaved = true;
+      // Show the confirmed status even if the following company reload fails.
+      setFilteredData((current) => current.map((site) =>
+        site.siteId === obj.siteId ? { ...site, [field]: newObj[field] } : site,
+      ));
+      if (isMatterCreation) {
+        updateLocalSiteInfo({ siteId: obj.siteId, allowNewMatterCreation: newObj.allowNewMatterCreation });
+      }
+      // This component owns one default page loader for the whole save/refresh cycle.
+      await refreshData({ silent: true });
     } catch (error) {
       console.error(error);
+      toast.error(statusSaved ? "Site status saved, but the list could not be refreshed." :
+        "Unable to update site status. Please try again.");
+    } finally {
+      statusRequestRef.current = null;
+      setUpdatingSiteId(null);
     }
   };
 
@@ -215,6 +239,9 @@ const CompanySites = (props) => {
             </th>
             <th className="align-top">
               <p>Active Status</p>
+            </th>
+            <th className="align-top">
+              <p>New Matters</p>
             </th>
             <th>
               <div
@@ -412,7 +439,18 @@ const CompanySites = (props) => {
               <td>
                 <ToggleSwitch
                   checked={site.activeStatus}
-                  handleFunc={() => handleActiveStatus(site)}
+                  disabled={updatingSiteId !== null || loading}
+                  aria-label={`Active status for ${site.siteName || "site"}`}
+                  handleFunc={() => handleSiteStatus(site, "activeStatus")}
+                />
+              </td>
+              <td>
+                <ToggleSwitch
+                  checked={site.allowNewMatterCreation === true}
+                  disabled={updatingSiteId !== null || loading || typeof site.allowNewMatterCreation !== "boolean"}
+                  title="Allow new matter creation. Existing matters remain available when disabled."
+                  aria-label={`Allow new matter creation for ${site.siteName || "site"}`}
+                  handleFunc={() => handleSiteStatus(site, "allowNewMatterCreation")}
                 />
               </td>
               <td>
@@ -481,6 +519,9 @@ const CompanySites = (props) => {
             </div>
             <div className="companySites-tableCol-sm">
               <p>Active Status</p>
+            </div>
+            <div className="companySites-tableCol-md">
+              <p>New Matters</p>
             </div>
             <div className="companySites-tableCol-md">
               <div
@@ -694,8 +735,20 @@ const CompanySites = (props) => {
                 {" "}
                 <ToggleSwitch
                   checked={site.activeStatus}
-                  handleFunc={() => handleActiveStatus(site)}
-                />{" "}
+                  disabled={updatingSiteId !== null || loading}
+                  aria-label={`Active status for ${site.siteName || "site"}`}
+                  handleFunc={() => handleSiteStatus(site, "activeStatus")}
+                />
+                {" "}
+              </div>
+              <div className="companySites-row-md">
+                <ToggleSwitch
+                  checked={site.allowNewMatterCreation === true}
+                  disabled={updatingSiteId !== null || loading || typeof site.allowNewMatterCreation !== "boolean"}
+                  title="Allow new matter creation. Existing matters remain available when disabled."
+                  aria-label={`Allow new matter creation for ${site.siteName || "site"}`}
+                  handleFunc={() => handleSiteStatus(site, "allowNewMatterCreation")}
+                />
               </div>
               <div className="companySites-row-md">
                 <p>{site.siteCode ? site.siteCode : ""}</p>
@@ -793,7 +846,7 @@ const CompanySites = (props) => {
         </Modal>
       )}
 
-      {loading && <LoadingPage />}
+      {(loading || updatingSiteId !== null) && <LoadingPage />}
     </Fragment>
   );
 };

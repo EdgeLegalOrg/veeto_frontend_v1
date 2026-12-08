@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useDispatch } from "react-redux";
 import LoadingPage from "../../../utils/LoadingPage";
 import { addMatter } from "../../../apis";
 import { getRequiredFields, validate } from "../../../utils/Validation";
 import { datesToShow } from "../../../utils/Constant";
-import { Button } from "reactstrap";
+import { Alert, Button } from "reactstrap";
 import { toast } from "react-toastify";
 import {
   TextInputField,
@@ -56,6 +56,11 @@ const MatterBasicDetails = (props) => {
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitted, setSubmitted] = useState(false);
+  // Check the current office status in the same request that loads the staff choices.
+  const [allowNewMatterCreation, setAllowNewMatterCreation] = useState(null);
+  const [siteCreationStatus, setSiteCreationStatus] = useState("loading");
+  const canCreateMatter = siteCreationStatus === "ready" && allowNewMatterCreation === true;
+  const optionsRequestRef = useRef(0);
 
   /******** Enums ********** */
   const [types, setTypes] = useState([]);
@@ -101,29 +106,34 @@ const MatterBasicDetails = (props) => {
   };
 
   const fetchStaff = async () => {
-    if (props.fetchStaffList) {
-      let res = await props.fetchStaffList();
-      if (res === "fail") {
-        toast.warning("Something went wrong, please try later.");
-        window.location.reload();
-      } else {
-        setStaffList(res);
+    const request = ++optionsRequestRef.current;
+    setLoading(true);
+    setSiteCreationStatus("loading");
+    setAllowNewMatterCreation(null);
+    try {
+      const options = await props.fetchCreationOptions();
+      if (request !== optionsRequestRef.current) return;
+      if (typeof options?.allowNewMatterCreation !== "boolean") {
+        throw new Error("The office's matter-creation setting is unavailable.");
       }
+      setStaffList(options.staffList || []);
+      setAllowNewMatterCreation(options.allowNewMatterCreation);
+      setSiteCreationStatus("ready");
+    } catch (error) {
+      if (request !== optionsRequestRef.current) return;
+      setSiteCreationStatus("error");
+      console.error("Unable to load New Matter options:", error);
+    } finally {
+      if (request === optionsRequestRef.current) setLoading(false);
     }
-
-    setTimeout(() => {
-      setLoading(false);
-    }, 1);
   };
 
   useEffect(() => {
     fetchEnums();
     fetchStaff();
+    // Ignore an options response after this form closes or a retry replaces it.
+    return () => { ++optionsRequestRef.current; };
   }, []);
-
-  useEffect(() => {
-    setStaffList(props.staffList);
-  }, [props.staffList]);
 
   const findDisplayName = (list = [], val) => {
     if (val) {
@@ -166,6 +176,7 @@ const MatterBasicDetails = (props) => {
   };
 
   const handleSubmit = async () => {
+    if (loading || !canCreateMatter) return;
     setLoading(true);
     setSubmitted(true);
     const invalid = validate(formData, "matter");
@@ -176,6 +187,10 @@ const MatterBasicDetails = (props) => {
       try {
         const { data } = await addMatter(formData);
         if (!data.success) {
+          if (data?.error?.code === 500085) {
+            setAllowNewMatterCreation(false);
+            setSiteCreationStatus("ready");
+          }
           // Show what the server actually said where it said something. A matter
           // refused because its site's number series has no number left needs the
           // administrator to widen the range, and "Internal server error" sends
@@ -248,6 +263,20 @@ const MatterBasicDetails = (props) => {
     } else {
       return (
         <div>
+          {!canCreateMatter && (
+            <Alert color={siteCreationStatus === "ready" ? "warning" : "danger"} role="alert">
+              {siteCreationStatus === "loading"
+                ? "Checking whether new matters can be created…"
+                : siteCreationStatus === "error"
+                  ? "Unable to verify whether new matters can be created. Saving is disabled until the setting can be checked."
+                  : "New matter creation is disabled for this office. Please contact your administrator for assistance."}
+              {siteCreationStatus === "error" && (
+                <Button type="button" color="link" size="sm" onClick={fetchStaff} className="ms-2 p-0">
+                  Retry
+                </Button>
+              )}
+            </Alert>
+          )}
           {/* <CustomToastWindow
             closeForm={props.close}
             btn1={"Cancel"}
@@ -615,6 +644,7 @@ const MatterBasicDetails = (props) => {
               <Button
                 type="submit"
                 color="success"
+                disabled={loading || !canCreateMatter}
                 onClick={handleSubmit}
                 className="mx-1"
               >

@@ -93,6 +93,8 @@ const SiteInfoPage = () => {
         setBankList(data?.data?.bankAccountList);
         setAddressList(data?.data?.siteAddressList);
         setDisclaimerList(data?.data?.disclaimerList);
+        setLoading(false);
+        return data.data;
       } else {
         toast.error("Something went wrong, please try later");
       }
@@ -170,6 +172,10 @@ const SiteInfoPage = () => {
       } };
 
       delete newData.data["templateName"];
+      // Matter creation is managed in Company Details → Sites → New Matters.
+      // Do not replay its value when saving unrelated Site Info fields.
+      delete newData.data.allowNewMatterCreation;
+      delete newData.data.expectedAllowNewMatterCreation;
 
       let inputFormData = new FormData();
 
@@ -180,9 +186,9 @@ const SiteInfoPage = () => {
         setShowAlert(true);
         setAlertMsg(data?.error?.message);
       } else {
-        updateLocalSiteInfo(siteInfo);
         toast.success("Site details saved successfully");
-        fetchSiteInfo();
+        const savedSite = await fetchSiteInfo();
+        if (savedSite) updateLocalSiteInfo(savedSite);
       }
     } catch (error) {
       toast.error("Something went wrong please check console.");

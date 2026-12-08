@@ -1,7 +1,7 @@
 import SiteFinancialYearFields from "../SiteInfo/SiteFinancialYearFields";
 import { validateFinancialYearStart } from "../../../utils/financialYear";
 import React, { Fragment, useState, useEffect } from "react";
-import { updateSiteInfo, getAllBaseTemplates } from "../../../apis";
+import { updateSiteInfo, getAllBaseTemplates, getSiteById } from "../../../apis";
 import LoadingPage from "../../../utils/LoadingPage";
 import {
   ConfirmationAddressPopup,
@@ -162,6 +162,7 @@ const EditSiteInfo = (props) => {
     const siteDetails = { ...props.selectedSite };
     delete siteDetails.preferredDisclaimer;
     delete siteDetails.preferredDisclaimerId;
+    delete siteDetails.expectedAllowNewMatterCreation;
     setFormData(siteDetails);
     if (props?.selectedSite?.preferredSiteAddress) {
       setPreferredAddress(props?.selectedSite?.preferredSiteAddress);
@@ -365,6 +366,10 @@ const EditSiteInfo = (props) => {
       preferredBankAccount: updatedAcc,
     };
 
+    // Matter creation is managed directly in the Sites list, not this form.
+    delete newData.allowNewMatterCreation;
+    delete newData.expectedAllowNewMatterCreation;
+
     let formInfoData = new FormData();
 
     formInfoData.append(
@@ -379,7 +384,14 @@ const EditSiteInfo = (props) => {
       setLoading(true);
       const { data } = await updateSiteInfo(formInfoData);
       if (data.success) {
-        updateLocalSiteInfo(newData);
+        // Publish the authoritative saved value, including a concurrent toggle
+        // preserved by an unrelated edit. A failed reload must not replay the draft.
+        try {
+          const { data: savedSite } = await getSiteById(formData.siteId);
+          if (savedSite?.success && savedSite.data) updateLocalSiteInfo(savedSite.data);
+        } catch (reloadError) {
+          console.error("Unable to refresh the saved site details:", reloadError);
+        }
         toast.success("Site details updated successfully");
         setShowEdit(false);
         refreshData();

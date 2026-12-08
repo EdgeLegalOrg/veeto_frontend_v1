@@ -318,7 +318,8 @@ const MatterList = () => {
     return newList;
   };
 
-  const fetchStaffList = async () => {
+  // New Matter needs the creation flag too; existing detail callers keep the array contract.
+  const fetchStaffList = async ({ includeCreationStatus = false } = {}) => {
     try {
       const { data } = await allStaffMemberAndAccountInfoStaff();
       let arr = [];
@@ -332,10 +333,14 @@ const MatterList = () => {
       } else {
         toast.warning("There is some error occured, please try later.");
       }
-      return arr;
+      return includeCreationStatus ? {
+        staffList: arr,
+        allowNewMatterCreation: data?.success && typeof data?.data?.allowNewMatterCreation === "boolean"
+          ? data.data.allowNewMatterCreation : null,
+      } : arr;
     } catch (error) {
       console.error(error);
-      return [];
+      return includeCreationStatus ? { staffList: [], allowNewMatterCreation: null } : [];
     }
   };
 
@@ -649,7 +654,6 @@ const MatterList = () => {
                     <ToggleSwitch
                       checked={showRecentMatters}
                       handleFunc={handleRecentMatters}
-                      labelClick={false}
                     />
                   </div>
                   <div className="vt-sep"></div>
@@ -658,7 +662,6 @@ const MatterList = () => {
                     <ToggleSwitch
                       checked={showArchived}
                       handleFunc={handleArchived}
-                      labelClick={false}
                     />
                   </div>
                   <div className="vt-sep"></div>
@@ -667,7 +670,6 @@ const MatterList = () => {
                     <ToggleSwitch
                       checked={showMyMatter}
                       handleFunc={handleMyMatter}
-                      labelClick={false}
                     />
                   </div>
                 </div>
@@ -1667,7 +1669,7 @@ const MatterList = () => {
                         setShowAdd(false);
                         dispatch(resetFormStatusAction());
                       }}
-                      fetchStaffList={fetchStaffList}
+                      fetchCreationOptions={() => fetchStaffList({ includeCreationStatus: true })}
                       fetchMatterList={fetchMatterList}
                     />
                   </ModalBody>
