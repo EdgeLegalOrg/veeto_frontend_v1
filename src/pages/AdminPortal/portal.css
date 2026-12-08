@@ -290,6 +290,12 @@
   padding: 8px 12px;
 }
 
+/* A list with fields under its ticked items: no inner scrollbar, the dialog body scrolls instead. */
+.ap-rights.ap-rights-open {
+  max-height: none;
+  overflow: visible;
+}
+
 .ap-rights h4 {
   font-size: 12px;
   text-transform: uppercase;
