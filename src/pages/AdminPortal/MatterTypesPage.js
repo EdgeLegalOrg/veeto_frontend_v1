@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Button, Form, FormGroup, Input, Label, Modal, ModalBody, ModalFooter, ModalHeader } from "reactstrap";
+import { Button, Col, Form, FormGroup, Input, Label, Modal, ModalBody, ModalFooter, ModalHeader, Row } from "reactstrap";
 import { toast } from "react-toastify";
 
 import {
@@ -17,7 +17,45 @@ import { Pager, SearchBox, haystack, usePaging } from "./paging";
 const matchesCode = (item, needle) => haystack(item.displayName, item.code).includes(needle);
 
 // One form for both kinds, so the dialog never reads a field the other kind left out.
-const EMPTY_FORM = { displayName: "", subTypeCodes: [], tabs: [], statuses: [], typeCodes: [] };
+// xero holds the Xero account of each pair being linked, keyed by the code of the item on the other side
+// (sub type codes in the type dialog, type codes in the sub type dialog).
+const EMPTY_FORM = { displayName: "", subTypeCodes: [], tabs: [], statuses: [], typeCodes: [], xero: {} };
+
+const EMPTY_XERO = { accountNumber: "", accountName: "", accountType: "", taxCode: "" };
+
+const XERO_FIELDS = [
+  { key: "accountNumber", label: "Xero account number" },
+  { key: "accountName", label: "Xero account name" },
+  { key: "accountType", label: "Xero account type" },
+  { key: "taxCode", label: "Xero tax code" },
+];
+
+/** A mapping for each code being saved (blank where none), so unticking one drops what was typed for it. */
+const xeroFor = (xero, codes) => Object.fromEntries(codes.map((c) => [c, { ...EMPTY_XERO, ...(xero[c] || {}) }]));
+
+/** The four Xero fields of one linked pair. */
+const XeroFields = ({ title, value, onChange }) => (
+  <div className="ap-xero" style={{ border: "1px solid #dee2e6", borderRadius: 4, padding: "8px 12px", marginBottom: 8 }}>
+    <div style={{ fontWeight: 600, marginBottom: 6 }}>{title}</div>
+    <Row form>
+      {XERO_FIELDS.map((field) => (
+        <Col sm={6} key={field.key}>
+          <FormGroup className="mb-2">
+            <Label className="mb-1" style={{ fontSize: 12 }}>
+              {field.label}
+            </Label>
+            <Input
+              bsSize="sm"
+              maxLength={100}
+              value={(value && value[field.key]) || ""}
+              onChange={(e) => onChange(field.key, e.target.value)}
+            />
+          </FormGroup>
+        </Col>
+      ))}
+    </Row>
+  </div>
+);
 
 /** "12 matters, 3 precedents" for a usage map, or "" when nothing uses it. */
 const describeUsage = (usage) =>
@@ -51,7 +89,16 @@ const MatterTypesPage = () => {
   const activePaging = view === "types" ? typesPaging : subTypesPaging;
 
   const openType = (type) => {
-    setForm(type ? { ...EMPTY_FORM, displayName: type.displayName, subTypeCodes: type.subTypeCodes } : EMPTY_FORM);
+    setForm(
+      type
+        ? {
+            ...EMPTY_FORM,
+            displayName: type.displayName,
+            subTypeCodes: type.subTypeCodes,
+            xero: type.xero || {},
+          }
+        : EMPTY_FORM
+    );
     setProblem(null);
     setEditing({ kind: "type", code: type && type.code });
   };
@@ -59,7 +106,14 @@ const MatterTypesPage = () => {
   const openSubType = (sub) => {
     setForm(
       sub
-        ? { ...EMPTY_FORM, displayName: sub.displayName, tabs: sub.tabs, statuses: sub.statuses, typeCodes: sub.typeCodes }
+        ? {
+            ...EMPTY_FORM,
+            displayName: sub.displayName,
+            tabs: sub.tabs,
+            statuses: sub.statuses,
+            typeCodes: sub.typeCodes,
+            xero: sub.xero || {},
+          }
         : EMPTY_FORM
     );
     setProblem(null);
@@ -72,7 +126,11 @@ const MatterTypesPage = () => {
     setProblem(null);
     try {
       if (editing.kind === "type") {
-        const body = { displayName: form.displayName, subTypeCodes: form.subTypeCodes };
+        const body = {
+          displayName: form.displayName,
+          subTypeCodes: form.subTypeCodes,
+          xero: xeroFor(form.xero, form.subTypeCodes),
+        };
         if (editing.code) await updateMatterType(editing.code, body);
         else await createMatterType(body);
       } else {
@@ -81,6 +139,7 @@ const MatterTypesPage = () => {
           tabs: form.tabs,
           statuses: form.statuses,
           typeCodes: form.typeCodes,
+          xero: xeroFor(form.xero, form.typeCodes),
         };
         if (editing.code) await updateMatterSubType(editing.code, body);
         else await createMatterSubType(body);
@@ -121,6 +180,9 @@ const MatterTypesPage = () => {
 
   // Sub types of a type keep the order they already have; ones ticked now join the end.
   const onPickSubType = (code) => setForm({ ...form, subTypeCodes: toggle(form.subTypeCodes, code) });
+
+  const setXero = (code, field, value) =>
+    setForm((f) => ({ ...f, xero: { ...f.xero, [code]: { ...EMPTY_XERO, ...(f.xero[code] || {}), [field]: value } } }));
 
   const editingType = !!editing && editing.kind === "type";
 
@@ -298,24 +360,43 @@ const MatterTypesPage = () => {
             </FormGroup>
 
             {!editing ? null : editingType ? (
-              <FormGroup>
-                <Label>Sub types offered under this type</Label>
-                <div className="ap-rights">
-                  {sortedForPicking(subTypes).map((sub) => (
-                    <label key={sub.code}>
-                      <input
-                        type="checkbox"
-                        checked={form.subTypeCodes.includes(sub.code)}
-                        onChange={() => onPickSubType(sub.code)}
-                      />{" "}
-                      {sub.displayName}
-                    </label>
-                  ))}
-                </div>
-                <div className="ap-hint">
-                  Unticking one is refused while a matter, contact role or checklist uses it under this type.
-                </div>
-              </FormGroup>
+              <>
+                <FormGroup>
+                  <Label>Sub types offered under this type</Label>
+                  <div className="ap-rights">
+                    {sortedForPicking(subTypes).map((sub) => (
+                      <label key={sub.code}>
+                        <input
+                          type="checkbox"
+                          checked={form.subTypeCodes.includes(sub.code)}
+                          onChange={() => onPickSubType(sub.code)}
+                        />{" "}
+                        {sub.displayName}
+                      </label>
+                    ))}
+                  </div>
+                  <div className="ap-hint">
+                    Unticking one is refused while a matter, contact role or checklist uses it under this type.
+                  </div>
+                </FormGroup>
+                {form.subTypeCodes.length > 0 && (
+                  <FormGroup>
+                    <Label>Xero account for each sub type</Label>
+                    <div className="ap-hint" style={{ marginBottom: 6 }}>
+                      Where invoices for a matter of this type and sub type are posted in Xero. Leave a field blank if
+                      it is not set up yet.
+                    </div>
+                    {form.subTypeCodes.map((code) => (
+                      <XeroFields
+                        key={code}
+                        title={subTypeName[code] || code}
+                        value={form.xero[code]}
+                        onChange={(field, value) => setXero(code, field, value)}
+                      />
+                    ))}
+                  </FormGroup>
+                )}
+              </>
             ) : (
               <>
                 <FormGroup>
@@ -367,6 +448,23 @@ const MatterTypesPage = () => {
                     ))}
                   </div>
                 </FormGroup>
+                {form.typeCodes.length > 0 && (
+                  <FormGroup>
+                    <Label>Xero account under each matter type</Label>
+                    <div className="ap-hint" style={{ marginBottom: 6 }}>
+                      Where invoices for a matter of that type and this sub type are posted in Xero. Leave a field blank
+                      if it is not set up yet.
+                    </div>
+                    {form.typeCodes.map((code) => (
+                      <XeroFields
+                        key={code}
+                        title={typeName[code] || code}
+                        value={form.xero[code]}
+                        onChange={(field, value) => setXero(code, field, value)}
+                      />
+                    ))}
+                  </FormGroup>
+                )}
               </>
             )}
           </ModalBody>
