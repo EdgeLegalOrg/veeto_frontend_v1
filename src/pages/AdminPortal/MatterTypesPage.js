@@ -33,10 +33,12 @@ const XERO_FIELDS = [
 /** A mapping for each code being saved (blank where none), so unticking one drops what was typed for it. */
 const xeroFor = (xero, codes) => Object.fromEntries(codes.map((c) => [c, { ...EMPTY_XERO, ...(xero[c] || {}) }]));
 
-/** The four Xero fields of one linked pair. */
-const XeroFields = ({ title, value, onChange }) => (
-  <div className="ap-xero" style={{ border: "1px solid #dee2e6", borderRadius: 4, padding: "8px 12px", marginBottom: 8 }}>
-    <div style={{ fontWeight: 600, marginBottom: 6 }}>{title}</div>
+/** The four Xero fields of one linked pair, shown under its ticked checkbox. */
+const XeroFields = ({ value, onChange }) => (
+  <div
+    className="ap-xero"
+    style={{ border: "1px solid #dee2e6", borderRadius: 4, padding: "8px 12px", margin: "4px 0 10px 22px" }}
+  >
     <Row form>
       {XERO_FIELDS.map((field) => (
         <Col sm={6} key={field.key}>
@@ -344,8 +346,12 @@ const MatterTypesPage = () => {
         </p>
       </div>
 
-      <Modal isOpen={!!editing} centered scrollable toggle={busy ? undefined : () => setEditing(null)}>
-        <Form onSubmit={save}>
+      <Modal isOpen={!!editing} centered scrollable size="lg" toggle={busy ? undefined : () => setEditing(null)}>
+        {/* The form sits between the dialog and its body, so it carries the height limit that makes the body scroll. */}
+        <Form
+          onSubmit={save}
+          style={{ display: "flex", flexDirection: "column", minHeight: 0, maxHeight: "calc(100vh - 3.5rem)" }}
+        >
           <ModalHeader toggle={busy ? undefined : () => setEditing(null)}>
             {editing && editing.code ? "Edit" : "Add"} {editingType ? "matter type" : "sub type"}
           </ModalHeader>
@@ -363,39 +369,31 @@ const MatterTypesPage = () => {
               <>
                 <FormGroup>
                   <Label>Sub types offered under this type</Label>
-                  <div className="ap-rights">
-                    {sortedForPicking(subTypes).map((sub) => (
-                      <label key={sub.code}>
-                        <input
-                          type="checkbox"
-                          checked={form.subTypeCodes.includes(sub.code)}
-                          onChange={() => onPickSubType(sub.code)}
-                        />{" "}
-                        {sub.displayName}
-                      </label>
-                    ))}
-                  </div>
                   <div className="ap-hint">
-                    Unticking one is refused while a matter, contact role or checklist uses it under this type.
+                    Tick a sub type to set the Xero account its invoices are posted to under this type. Leave a field
+                    blank if it is not set up yet. Unticking one is refused while a matter, contact role or checklist
+                    uses it under this type.
+                  </div>
+                  <div className="ap-rights ap-rights-open">
+                    {sortedForPicking(subTypes).map((sub) => {
+                      const ticked = form.subTypeCodes.includes(sub.code);
+                      return (
+                        <div key={sub.code}>
+                          <label>
+                            <input type="checkbox" checked={ticked} onChange={() => onPickSubType(sub.code)} />{" "}
+                            {sub.displayName}
+                          </label>
+                          {ticked && (
+                            <XeroFields
+                              value={form.xero[sub.code]}
+                              onChange={(field, value) => setXero(sub.code, field, value)}
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </FormGroup>
-                {form.subTypeCodes.length > 0 && (
-                  <FormGroup>
-                    <Label>Xero account for each sub type</Label>
-                    <div className="ap-hint" style={{ marginBottom: 6 }}>
-                      Where invoices for a matter of this type and sub type are posted in Xero. Leave a field blank if
-                      it is not set up yet.
-                    </div>
-                    {form.subTypeCodes.map((code) => (
-                      <XeroFields
-                        key={code}
-                        title={subTypeName[code] || code}
-                        value={form.xero[code]}
-                        onChange={(field, value) => setXero(code, field, value)}
-                      />
-                    ))}
-                  </FormGroup>
-                )}
               </>
             ) : (
               <>
@@ -435,36 +433,34 @@ const MatterTypesPage = () => {
                 </FormGroup>
                 <FormGroup>
                   <Label>Offered under these matter types</Label>
-                  <div className="ap-rights">
-                    {types.map((type) => (
-                      <label key={type.code}>
-                        <input
-                          type="checkbox"
-                          checked={form.typeCodes.includes(type.code)}
-                          onChange={() => setForm({ ...form, typeCodes: toggle(form.typeCodes, type.code) })}
-                        />{" "}
-                        {type.displayName}
-                      </label>
-                    ))}
+                  <div className="ap-hint">
+                    Tick a matter type to set the Xero account invoices for this sub type are posted to under it. Leave
+                    a field blank if it is not set up yet.
+                  </div>
+                  <div className="ap-rights ap-rights-open">
+                    {types.map((type) => {
+                      const ticked = form.typeCodes.includes(type.code);
+                      return (
+                        <div key={type.code}>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={ticked}
+                              onChange={() => setForm({ ...form, typeCodes: toggle(form.typeCodes, type.code) })}
+                            />{" "}
+                            {type.displayName}
+                          </label>
+                          {ticked && (
+                            <XeroFields
+                              value={form.xero[type.code]}
+                              onChange={(field, value) => setXero(type.code, field, value)}
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </FormGroup>
-                {form.typeCodes.length > 0 && (
-                  <FormGroup>
-                    <Label>Xero account under each matter type</Label>
-                    <div className="ap-hint" style={{ marginBottom: 6 }}>
-                      Where invoices for a matter of that type and this sub type are posted in Xero. Leave a field blank
-                      if it is not set up yet.
-                    </div>
-                    {form.typeCodes.map((code) => (
-                      <XeroFields
-                        key={code}
-                        title={typeName[code] || code}
-                        value={form.xero[code]}
-                        onChange={(field, value) => setXero(code, field, value)}
-                      />
-                    ))}
-                  </FormGroup>
-                )}
               </>
             )}
           </ModalBody>
