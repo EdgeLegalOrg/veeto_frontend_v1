@@ -1,57 +1,54 @@
-import React, { useState, useEffect, Fragment } from "react";
-import { Button, Input } from "reactstrap";
-import { fetchAllContactsFromDb, linkMatterContact, fetchMatterRole } from "../../../apis";
+import React, { useState, useEffect, useRef, Fragment } from "react";
+import { Alert, Badge, Button, Input } from "reactstrap";
+import { allContacts, linkMatterContact, fetchMatterRole } from "../../../apis";
 import LoadingPage from "../../../utils/LoadingPage";
 import ConflictCheckBadge from "../../customComponents/ConflictCheckBadge";
 import { toast } from "react-toastify";
-import { CustomDropDown } from "../../InputField";
 
-let initialData = {
+const initialData = {
   contactId: "",
   contactType: "",
   contactRole: "",
 };
 
-const AddBtns = (props) => {
-  const onClick = (type) => {
-    if (type === "person") {
-      props.openPerson();
-    } else {
-      props.openOrg();
-    }
-  };
-  return (
-    <div className="d-flex">
-      <Button
-        className="d-flex mx-1"
-        disabled={props.disabled}
-        onClick={() => onClick("person")}
-        color="primary"
-      >
-        <span className="plusdiv">+</span>Person
-      </Button>
-      <Button
-        className="d-flex mx-1"
-        disabled={props.disabled}
-        onClick={() => onClick("org")}
-        color="primary"
-      >
-        <span className="plusdiv">+</span>Organisation
-      </Button>
-    </div>
-  );
+const formatContactName = (contact) => {
+  if (!contact) return "";
+  if (contact.contactType === "ORGANISATION") {
+    return contact.organisation || "";
+  }
+  const middle = contact.middleName ? ` ${contact.middleName} ` : " ";
+  return `${contact.firstName || ""}${middle}${contact.lastName || ""}`
+    .replace(/\s+/g, " ")
+    .trim();
+};
+
+const formatDob = (dob) => {
+  if (!dob) return "";
+  const parsed = new Date(dob);
+  if (Number.isNaN(parsed.getTime())) return String(dob);
+  return parsed.toISOString().slice(0, 10);
 };
 
 const LinkContactPage = (props) => {
   const { refresh, isReload, setIsReload } = props;
   const [data, setData] = useState(props.data);
   const [formData, setFormData] = useState(initialData);
-  const [contactList, setContactList] = useState([]);
+  const [selectedContact, setSelectedContact] = useState(null);
+  const [searchText, setSearchText] = useState("");
+  const [results, setResults] = useState([]);
+  const [searchPage, setSearchPage] = useState(0);
+  const [totalResults, setTotalResults] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [hasCompletedSearch, setHasCompletedSearch] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const [roleList, setRoleList] = useState([]);
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [submitted, setSubmitted] = useState(false);
-
   const [loading, setLoading] = useState(false);
+
+  const searchSeqRef = useRef(0);
+  useEffect(() => () => { ++searchSeqRef.current; }, []);
 
   const matchType = (t1, t2) => {
     if (!t1 || !t2) return false;
@@ -77,7 +74,7 @@ const LinkContactPage = (props) => {
     }
 
     if (list && Array.isArray(list)) {
-      let roles = list.filter(
+      const roles = list.filter(
         (d) => matchType(d.type, arg.type) && matchType(d.subType, arg.subType)
       );
       if (roles && roles[0]?.contactRoleList?.length > 0) {
@@ -86,84 +83,114 @@ const LinkContactPage = (props) => {
     }
   };
 
-  const parseList = async (list) => {
-    let arr = [];
-    list.forEach((d) => {
-      if (d.contactType === "ORGANISATION") {
-        if (d.organisation) {
-          arr.push({
-            display: `${d.organisation}`,
-            value: d.contactId,
-            type: d.contactType,
-            valueKey: `${d.contactType}-${d.contactId}`,
-          });
-        }
-      } else {
-        if (d.firstName || d.lastName) {
-          const middle = d.middleName ? ` ${d.middleName} ` : " ";
-          const fullName = `${d.firstName || ""}${middle}${d.lastName || ""}`
-            .replace(/\s+/g, " ")
-            .trim();
-          arr.push({
-            display: fullName,
-            value: d.contactId,
-            type: d.contactType,
-            valueKey: `${d.contactType}-${d.contactId}`,
-          });
-        }
-      }
-    });
-    setContactList(arr);
-  };
+  const runSearch = async (queryText = searchText, page = 0) => {
+    const trimmed = queryText.trim();
+    if (!trimmed) {
+      setSearchError("Please enter a name, organisation, email, phone, or contact code to search.");
+      setHasCompletedSearch(false);
+      setResults([]);
+      return;
+    }
 
-  const fetchContactList = async () => {
+    const seq = ++searchSeqRef.current;
+    setSearching(true);
+    setSearchError("");
+    if (page === 0) {
+      setHasCompletedSearch(false);
+      setResults([]);
+      setSearchPage(0);
+      setTotalResults(0);
+      setHasMore(false);
+      setSelectedContact(null);
+      setFormData(initialData);
+    }
+
     try {
-      setLoading(true);
-      const { data } = await fetchAllContactsFromDb();
-      if (data.success) {
-        parseList(data?.data?.contactLists ?? []);
-      } else {
-        toast.warning("Something went wrong, please try later.");
+      const res = await allContacts({
+        textField: trimmed,
+        pageNo: page,
+        pageSize: 25,
+      });
+
+      // Ignore stale responses if the user typed or started a newer search.
+      if (seq !== searchSeqRef.current) {
+        return;
       }
-      setIsReload(false);
-      setTimeout(() => {
-        setLoading(false);
-      }, 10);
+
+      if (res?.data?.success) {
+        const list = res?.data?.data?.contactLists ?? [];
+        // Append later pages without dropping existing selections or repeating rows.
+        setResults((previous) => {
+          const combined = page === 0 ? list : [...previous, ...list];
+          return [...new Map(combined.map((contact) => [`${contact.contactType}-${contact.contactId}`, contact])).values()];
+        });
+        const pagination = res.data.metadata?.page;
+        setSearchPage(page);
+        setTotalResults(pagination?.totalRecords ?? (page * 25 + list.length));
+        setHasMore(pagination?.totalPages != null ? page + 1 < pagination.totalPages : list.length === 25);
+        setHasCompletedSearch(true);
+        setSearchError("");
+      } else {
+        if (page === 0) {
+          setResults([]);
+          setHasCompletedSearch(false);
+        }
+        setSearchError(res?.data?.error?.message || "Failed to search contacts.");
+      }
     } catch (error) {
-      setLoading(false);
-      setIsReload(false);
-      toast.warning("Something went wrong, please try again later.");
-      console.error(error);
+      if (seq !== searchSeqRef.current) {
+        return;
+      }
+      console.error("Contact search failed:", error);
+      if (page === 0) {
+        setResults([]);
+        setHasCompletedSearch(false);
+      }
+      setSearchError("Failed to search contacts. Please try again.");
+    } finally {
+      if (seq === searchSeqRef.current) {
+        setSearching(false);
+      }
     }
   };
 
   useEffect(() => {
     if (isReload) {
-      fetchContactList();
+      if (setIsReload) setIsReload(false);
+      if (searchText.trim()) {
+        runSearch(searchText);
+      }
     }
   }, [isReload]);
-
-  useEffect(() => {
-    fetchContactList();
-  }, []);
 
   useEffect(() => {
     setData(props.data);
     fetchRoles(props.data);
   }, [props.data]);
 
-  const findDisplayname = (from, val = "") => {
-    if (val) {
-      let data = from.find(
-        (d) => d.value === val?.contactId && d.type === val?.contactType
-      );
-      return data ? data.display : "";
-    }
-    return "";
+  const handleSearchInputChange = (e) => {
+    const val = e.target.value;
+    // Invalidate any in-flight search and hide Add buttons until a new search completes.
+    searchSeqRef.current += 1;
+    setSearchText(val);
+    setSearchPage(0);
+    setTotalResults(0);
+    setHasMore(false);
+    setSearching(false);
+    setHasCompletedSearch(false);
+    setSearchError("");
+    setResults([]);
+    setSelectedContact(null);
+    setFormData(initialData);
   };
 
-  const handleSelectOption = (val) => {
-    setFormData({ ...formData, contactId: val.value, contactType: val.type });
+  const handleSelectResult = (contact) => {
+    setSelectedContact(contact);
+    setFormData({
+      ...formData,
+      contactId: contact.contactId,
+      contactType: contact.contactType,
+    });
   };
 
   const handleSelect = (id) => {
@@ -188,51 +215,48 @@ const LinkContactPage = (props) => {
 
   const parseSubmitData = () => {
     setSubmitted(true);
-    if (formData && formData.contactId && formData.contactType) {
-      if (selectedRoles.length > 0) {
-        let req = {
-          matterId: data.id,
-          contactId: formData.contactId,
-          contactType: formData.contactType,
-          contactRoleList: selectedRoles,
-        };
-
-        setTimeout(() => {
-          handleSubmit(req);
-        }, 10);
-      } else {
-        toast.warning("Please select at least one role checkbox.");
-      }
-    } else {
-      toast.warning("Please select a contact from the dropdown.");
+    if (!formData || !formData.contactId || !formData.contactType) {
+      toast.warning("Please search and select a contact to link.");
+      return;
     }
+    if (selectedRoles.length === 0) {
+      toast.warning("Please select at least one role checkbox.");
+      return;
+    }
+
+    const req = {
+      matterId: data.id,
+      contactId: formData.contactId,
+      contactType: formData.contactType,
+      contactRoleList: selectedRoles,
+    };
+    handleSubmit(req);
   };
 
   const handleSubmit = async (listData) => {
+    if (loading) return;
     try {
       setLoading(true);
-      const { data } = await linkMatterContact(listData);
-      if (data.success) {
+      const res = await linkMatterContact(listData);
+      if (res?.data?.success) {
         refresh();
         props.closeForm();
       } else {
-        toast.warning("Something went wrong, please try later.");
+        toast.warning(res?.data?.error?.message || "Something went wrong, please try later.");
       }
-      setLoading(false);
     } catch (error) {
-      setLoading(false);
       toast.warning("Something went wrong, please try again later.");
       console.error(error);
+    } finally {
+      setLoading(false);
     }
   };
 
   const openContact = (type) => {
-    let ele = document.querySelector(".customToast-popup-container");
-
+    const ele = document.querySelector(".customToast-popup-container");
     if (ele) {
       ele.classList.add("hide");
     }
-
     setTimeout(() => {
       if (type === "person") {
         props.openPerson();
@@ -242,56 +266,148 @@ const LinkContactPage = (props) => {
     }, 1);
   };
 
+  const showAddButtons =
+    hasCompletedSearch && !searching && !searchError && results.length === 0 && totalResults === 0;
+
   return (
     <Fragment>
-      {/* <CustomToastWindow
-        closeForm={() => {
-          props.closeForm();
-        }}
-        btn1={'Cancel'}
-        btn2='Add'
-        heading='Link Contact'
-        handleFunc={parseSubmitData}
-        autoClose={false}
-        extraElement={
-          <AddBtns
-            disabled={props.disabled}
-            openOrg={() => openContact('org')}
-            openPerson={() => openContact('person')}
-          />
-        }
-        renderExtra={true}
-      > */}
-
-      <div className="row mt-4">
-        <div className="d-flex align-items-center justify-content-end">
-          <AddBtns
-            disabled={props.disabled}
-            openOrg={() => openContact("org")}
-            openPerson={() => openContact("person")}
-          />
+      <div className="row mt-2">
+        <div className="col-12">
+          <label className="form-label fw-semibold">Search Existing Contacts</label>
+          <div className="d-flex gap-2">
+            <Input
+              type="text"
+              value={searchText}
+              onChange={handleSearchInputChange}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  runSearch(searchText);
+                }
+              }}
+              placeholder="Search by name, organisation, email, phone, or contact code"
+              autoComplete="off"
+            />
+            <Button
+              type="button"
+              color="primary"
+              disabled={searching || !searchText.trim()}
+              onClick={() => runSearch(searchText)}
+            >
+              {searching ? "Searching..." : "Search"}
+            </Button>
+          </div>
+          <small className="text-muted">
+            Search contacts in this office before adding a new person or organisation.
+          </small>
         </div>
       </div>
 
-      <div className="row mt-3">
-        <CustomDropDown
-          placeholder="Search Contacts"
-          optionArray={contactList}
-          onSelectFunc={(val) => handleSelectOption(val)}
-          fieldVal={findDisplayname(contactList, formData)}
-          selected={`${formData.contactType}-${formData.contactId}`}
-          valueKey="valueKey"
-          maxLength={null}
-          invalid={submitted && !formData.contactId}
-          invalidMessage="Please select any contact"
-        />
-      </div>
-      <div className="row px-1">
-        <ConflictCheckBadge name={findDisplayname(contactList, formData)} />
-      </div>
+      {searchError && (
+        <Alert color="danger" className="mt-3 mb-0">
+          {searchError}
+        </Alert>
+      )}
+
+      {showAddButtons && (
+        <Alert color="info" className="mt-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <span>No matching contacts found in this office.</span>
+          <div className="d-flex gap-2">
+            <Button
+              type="button"
+              color="primary"
+              size="sm"
+              disabled={props.disabled}
+              onClick={() => openContact("person")}
+            >
+              + Add Person
+            </Button>
+            <Button
+              type="button"
+              color="primary"
+              size="sm"
+              disabled={props.disabled}
+              onClick={() => openContact("org")}
+            >
+              + Add Organisation
+            </Button>
+          </div>
+        </Alert>
+      )}
+
+      {hasCompletedSearch && !searching && results.length > 0 && (
+        <div className="mt-3">
+          <label className="form-label fw-semibold">
+            Matching Contacts ({results.length} of {totalResults})
+          </label>
+          <div className="list-group" style={{ maxHeight: "240px", overflowY: "auto" }}>
+            {results.map((contact) => {
+              const key = `${contact.contactType}-${contact.contactId}`;
+              const isActive =
+                formData.contactId === contact.contactId &&
+                formData.contactType === contact.contactType;
+              const name = formatContactName(contact);
+              const details = [
+                contact.contactCode ? `Code: ${contact.contactCode}` : null,
+                contact.emailId1 || contact.emailId2 || null,
+                contact.phoneNumber1 || contact.mobilePhoneNumber || contact.phoneNumber2 || null,
+                contact.contactType === "PERSON" && contact.dateOfBirth
+                  ? `DOB: ${formatDob(contact.dateOfBirth)}`
+                  : null,
+                contact.fullAddress || null,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleSelectResult(contact)}
+                  className={`list-group-item list-group-item-action text-start ${
+                    isActive ? "active" : ""
+                  }`}
+                >
+                  <div className="d-flex justify-content-between align-items-center">
+                    <span className="fw-semibold">{name || "Unnamed contact"}</span>
+                    <Badge color={isActive ? "light" : "secondary"} className={isActive ? "text-dark" : ""}>
+                      {contact.contactType}
+                    </Badge>
+                  </div>
+                  {details && (
+                    <div className={`small mt-1 ${isActive ? "text-white-50" : "text-muted"}`}>
+                      {details}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {hasMore && (
+            <Button
+              type="button"
+              color="primary"
+              outline
+              size="sm"
+              className="mt-2"
+              disabled={searching || loading}
+              onClick={() => runSearch(searchText, searchPage + 1)}
+            >
+              Load more contacts
+            </Button>
+          )}
+        </div>
+      )}
+
+      {selectedContact && (
+        <div className="row px-1 mt-2">
+          <ConflictCheckBadge name={formatContactName(selectedContact)} />
+        </div>
+      )}
+
       <div className="row mt-3">
         {roleList?.map((role) => (
-          <div className="mc-roleDiv">
+          <div className="mc-roleDiv" key={role.roleName}>
             <Input
               type="checkbox"
               onChange={() => handleSelect(role.roleName)}
@@ -314,21 +430,22 @@ const LinkContactPage = (props) => {
             color="light"
             onClick={props.closeForm}
             className="mx-1"
+            disabled={loading}
           >
             Cancel
           </Button>
           <Button
-            type="submit"
+            type="button"
             color="success"
             onClick={parseSubmitData}
             className="mx-1"
+            disabled={loading || !formData.contactId}
           >
-            Save
+            {loading ? "Saving..." : "Save"}
           </Button>
         </div>
       </div>
-      {/* </CustomToastWindow> */}
-      {loading && <LoadingPage />}
+      {(loading || searching) && <LoadingPage />}
     </Fragment>
   );
 };

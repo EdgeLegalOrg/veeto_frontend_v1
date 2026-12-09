@@ -472,6 +472,7 @@ export const allContacts = (filterData = {}) => {
     pageSize: filterData.pageSize ?? 25,
   });
   const criteria = {
+    textField: filterData.textField,
     contactCode: filterData.contactCode,
     contactType: filterData.contactType?.toUpperCase(),
     role: filterData.role,
