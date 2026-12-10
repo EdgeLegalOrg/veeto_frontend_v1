@@ -1,4 +1,5 @@
 import { normalizeEmailDirection } from "../../../utils/emailDirection";
+import { userInitials } from "../../../utils/userInitials";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Button, Input, Table, Modal, ModalHeader, ModalBody, ModalFooter } from "reactstrap";
 import { useSelector } from "react-redux";
@@ -30,14 +31,6 @@ const ancestorFolders = (folders, id) => {
 };
 const errorMessage = (error) =>
   error?.response?.data?.message || error?.response?.data?.error?.message || "Operation failed. Reload and review before retrying.";
-const initials = (name) =>
-  (name || "?")
-    .split(/[\s@]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
 const fileName = (file) => {
   const ext = file?.type?.trim();
   if (!ext || ext.toLowerCase() === "other") return file?.name;
@@ -77,7 +70,7 @@ const Uploader = ({ file }) =>
       tabIndex={0}
       aria-label={file.uploadedBy || "Unknown uploader"}
     >
-      {initials(file.uploadedBy)}
+      {userInitials(file.uploadedBy)}
     </span>
   ) : (
     "—"
