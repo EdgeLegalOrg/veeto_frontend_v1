@@ -1481,6 +1481,8 @@ export const saveSettlementSheet = (matterId, sheet) =>
 // Settlement PDFs use the persisted worksheet version; revision downloads retain prior file copies.
 export const downloadSettlementPdf = (matterId, version) =>
   API.get(`/api/matter/${matterId}/settlement-sheet/pdf`, { params: { version }, responseType: "blob" });
+export const previewSettlementPdf = (matterId, sheet) =>
+  API.post(`/api/matter/${matterId}/settlement-sheet/pdf-preview`, sheet, { responseType: "blob" });
 export const saveSettlementPdf = (matterId, version) =>
   API.post(`/api/matter/${matterId}/settlement-sheet/pdf-attachment`, null, { params: { version } });
 export const fetchSettlementPdfRevisions = (matterId) => API.get(`/api/matter/${matterId}/settlement-sheet/pdf-revisions`);
