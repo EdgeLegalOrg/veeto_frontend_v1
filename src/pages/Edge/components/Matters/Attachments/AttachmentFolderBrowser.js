@@ -169,6 +169,9 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
   }, [folders]);
   const fileLocked = (file) => !!file.uploadGroupId || emailLocks.within.has(file.folderId);
   const currentLocked = emailLocks.within.has(folderId);
+  // Only the complete email container is movable; its individual contents stay locked.
+  const folderMovable = (folder) => !!folder?.parentId &&
+    (folder.emailUploadGroupId ? !emailLocks.within.has(folder.parentId) : !emailLocks.within.has(folder.id));
   const pendingRegistration = files.filter((file) => file.folderId == null).length;
   const warnings = [...(listing.warnings || []), ...registrationWarnings];
 
@@ -571,7 +574,7 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
         }
         if (dragged.folderId != null) {
           const draggedFolder = folders.find((folder) => folder.id === dragged.folderId);
-          if (!draggedFolder || !draggedFolder.parentId || emailLocks.within.has(draggedFolder.id)) {
+          if (!folderMovable(draggedFolder)) {
             toast.info("This folder cannot be moved.");
             return;
           }
@@ -686,7 +689,11 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
     if (dialog.type === "RENAME_FILE") perform(() => api.renameFile(dialog.item.id, value.trim()), "File renamed.", true);
     if (dialog.type === "MOVE_FILES") moveSelectedFiles();
     if (dialog.type === "MOVE") perform(() => api.move(dialog.item.id, Number(value)), "File moved.");
-    if (dialog.type === "MOVE_FOLDER") perform(() => api.moveFolder(dialog.item, Number(value)), "Folder moved.");
+    if (dialog.type === "MOVE_FOLDER") {
+      const email = !!dialog.item.emailUploadGroupId;
+      perform(() => email ? api.moveEmailGroup(dialog.item, Number(value)) : api.moveFolder(dialog.item, Number(value)),
+        email ? "Email group moved." : "Folder moved.");
+    }
     if (dialog.type === "DELETE_FOLDER") perform(() => api.remove(dialog.item.id), "Folder deleted.");
     if (dialog.type === "DELETE_FILES")
       perform(
@@ -877,10 +884,10 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
               size="sm"
               outline
               color="primary"
-              disabled={mutationBusy || !current?.parentId || currentLocked}
+              disabled={mutationBusy || !folderMovable(current)}
               onClick={() => openDialog("MOVE_FOLDER", current)}
             >
-              Move folder
+              {current?.emailUploadGroupId ? "Move email" : "Move folder"}
             </Button>
           </>
         )}
@@ -1004,7 +1011,7 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
             onFileDragStart={(event, file) => {
               startDrag(event, { fileId: file.id });
             }}
-            canDragFolder={(folder) => canEdit && !mutationBusy && !!folder.parentId && !emailLocks.within.has(folder.id)}
+            canDragFolder={(folder) => canEdit && !mutationBusy && folderMovable(folder)}
             onFolderDragStart={(event, folder) => {
               startDrag(event, { folderId: folder.id });
             }}
@@ -1150,6 +1157,8 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
                     <React.Fragment key={`email-${folder.id}`}>
                       <tr
                         className={`email-tree-parent${opened && displayed.length ? " email-tree-expanded" : ""}${email && activeFileId === email.id ? " document-folder-active-file" : ""}`}
+                        draggable={canEdit && !mutationBusy && folderMovable(folder)}
+                        onDragStart={(event) => startDrag(event, { folderId: folder.id })}
                       >
                         <td>
                           <input
@@ -1200,6 +1209,12 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
                         <td>{audit.uploadedBy?.trim() ? <Uploader file={audit} /> : "—"}</td>
                         <td>
                           <div className="matter-folder-actions">
+                            {canEdit && folderMovable(folder) && (
+                              <Button size="sm" outline color="primary" disabled={mutationBusy}
+                                onClick={() => openDialog("MOVE_FOLDER", folder)}>
+                                Move email
+                              </Button>
+                            )}
                             {email && (
                               <>
                                 <Button size="sm" outline color="primary" onClick={() => openFilePreview(email)}>
@@ -1248,7 +1263,7 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
               RENAME_FILE: "Rename file",
               MOVE: "Move file",
               MOVE_FILES: "Move selected files",
-              MOVE_FOLDER: "Move folder",
+              MOVE_FOLDER: dialog?.item?.emailUploadGroupId ? "Move email" : "Move folder",
               UPLOAD: "Upload files",
               DELETE_FOLDER: "Delete empty folder",
               DELETE_FILES: "Delete selected items",
@@ -1321,10 +1336,12 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
           {dialog?.type === "MOVE_FOLDER" && (
             <>
               <div className="alert alert-warning mb-3" role="alert">
-                Are you sure you want to move this folder?
+                {dialog.item.emailUploadGroupId
+                  ? "Move this entire email group? Its original email and all files and subfolders in its folder move together. The contents remain read-only."
+                  : "Are you sure you want to move this folder?"}
               </div>
               <div className="matter-folder-dialog-context mb-3">
-                <span className="matter-folder-dialog-caption">Folder</span>
+                <span className="matter-folder-dialog-caption">{dialog.item.emailUploadGroupId ? "Email" : "Folder"}</span>
                 <span>{folderLabel(dialog.item)}</span>
               </div>
               <label htmlFor="matter-folder-move-destination" className="form-label">
@@ -1423,7 +1440,7 @@ const AttachmentFolderBrowser = ({ data, refresh, setExtraButtons }) => {
                 : dialog?.type === "UPLOAD"
                   ? "Upload"
                   : dialog?.type === "MOVE_FOLDER"
-                    ? "Move folder"
+                    ? dialog.item.emailUploadGroupId ? "Move email" : "Move folder"
                     : "Save"}
           </Button>
         </ModalFooter>
