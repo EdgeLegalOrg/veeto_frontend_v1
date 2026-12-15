@@ -483,6 +483,8 @@ export const allContacts = (filterData = {}) => {
     telephoneNumber: filterData.telephoneNumber,
     sortOn: filterData.sortField,
     sortType: filterData.sortOrder?.toUpperCase(),
+    excludeArchived: filterData.excludeArchived ? "true" : undefined,
+    status: filterData.status,
   };
   Object.entries(criteria).forEach(([key, value]) => {
     if (value != null && String(value).trim() !== "") params.set(key, String(value).trim());
@@ -494,7 +496,7 @@ export const fetchAllContactsWithoutFilter = () =>
   API.get(`/api/contacts?requestId=${uuidv1()}&textField=&type=`);
 
 export const fetchAllContactsFromDb = (type = "") =>
-  API.get(`/api/contacts/absolute?contactType=${type}`);
+  API.get(`/api/contacts/absolute?contactType=${type}&excludeArchived=true`);
 
 export const getContactDetails = (id, type) =>
   API.get(`/api/contacts/${type}/${id}?requestId=${uuidv1()}`);
@@ -508,6 +510,18 @@ export const deleteContacts = (contactIds, contactTypes) =>
     `/api/contacts/${contactIds}?requestId=${uuidv1()}&type=${contactTypes}`
   );
 export const editContact = (formData) => API.put(`/api/contacts`, formData);
+
+export const previewPersonMerge = (sourcePersonId, targetPersonId) =>
+  API.post(`/api/contacts/person/merge/preview`, {
+    requestId: uuidv1(),
+    data: { sourcePersonId, targetPersonId },
+  });
+
+export const executePersonMerge = (payload) =>
+  API.post(`/api/contacts/person/merge`, {
+    requestId: uuidv1(),
+    data: payload,
+  });
 
 export const getCustodyListOfContact = (id, type) =>
   API.get(`/api/contacts/${type}/${id}/custody-packet?requestId=${uuidv1()}`);

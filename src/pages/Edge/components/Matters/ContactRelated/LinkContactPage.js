@@ -108,6 +108,7 @@ const LinkContactPage = (props) => {
     try {
       const res = await allContacts({
         textField: trimmed,
+        excludeArchived: true,
         pageNo: page,
         pageSize: 25,
       });

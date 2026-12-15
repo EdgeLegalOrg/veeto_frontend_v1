@@ -1,4 +1,4 @@
-import React, { useEffect, useState, Fragment } from "react";
+import React, { useEffect, useRef, useState, Fragment } from "react";
 import { useLocation } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { OverlayTrigger, Tooltip } from "react-bootstrap";
@@ -8,6 +8,7 @@ import {
   CardHeader,
   Container,
   Button,
+  Badge,
   Table,
   Modal,
   ModalHeader,
@@ -33,6 +34,7 @@ import { toast } from "react-toastify";
 import { resetCurrentRouterState } from "../../../../slices/thunks.js";
 
 const filterFields = {
+  status: "ACTIVE",
   contactCode: "",
   firstName: "",
   lastName: "",
@@ -114,6 +116,8 @@ function Contacts(props) {
     : null;
 
   const source = props?.location?.source ? props?.location?.source : null;
+  const listRequestRef = useRef(0);
+  useEffect(() => () => { listRequestRef.current++; }, []);
   const [contactLists, setContactLists] = useState([]);
   const [filteredData, setFilteredData] = useState([]);
   const [filterInput, setFilterInput] = useState(filterFields);
@@ -201,44 +205,48 @@ function Contacts(props) {
   }, [currentRouterState, routerLocation.pathname]);
 
   useEffect(() => {
-    if (!boolVal) {
-      setIsLoading(true);
-      allContacts({
-        ...filterInput,
-        sortField: sortField,
-        sortOrder: sortOrder.toUpperCase(),
-        pageNo: pageNo,
-        pageSize: pageSize,
-      })
-        .then((response) => {
-          if (response.data.success) {
-            filterCompany(response.data.data.contactLists);
-            filterPersons(response.data.data.contactLists);
-            setContactLists(response.data.data.contactLists);
-            setAllContactList(response.data.data.contactLists);
-            setFilteredData(response.data.data.contactLists);
-            setTotalPages(response.data.metadata.page.totalPages);
-            setTotalRecords(response.data.metadata.page.totalRecords);
-            setIsLoading(false);
-            setBoolVal(true);
-          } else {
-            setIsLoading(false);
-            toast.error(
-              "There is some problem from server side, please try later."
-            );
-            //redirect to error page
-          }
-        })
-        .catch((err) => {
-          console.error(err);
-          setIsLoading(false);
-          toast.error(
-            "There is some problem from server side, please try later."
-          );
-          //redirect to error page
-        });
-    }
+    if (!boolVal) loadContactPage();
   }, [boolVal]);
+
+  // Apply all filters before pagination and update counts from the same response.
+  // Ignore an earlier request if the user changes the archive filter or search.
+  const loadContactPage = async ({ page = pageNo, size = pageSize, filters = filterInput,
+    field = sortField, order = sortOrder } = {}) => {
+    const request = ++listRequestRef.current;
+    setIsLoading(true);
+    handleSetInitial();
+    try {
+      const { data } = await allContacts({ ...filters, pageNo: page, pageSize: size,
+        sortField: field, sortOrder: order.toUpperCase() });
+      if (request !== listRequestRef.current) return;
+      if (!data?.success) throw new Error("Unable to load contacts.");
+      const pagination = data.metadata.page;
+      const lastPage = Math.max(0, pagination.totalPages - 1);
+      if (page > lastPage) {
+        await loadContactPage({ page: lastPage, size, filters, field, order });
+        return;
+      }
+      const contacts = data.data.contactLists;
+      filterCompany(contacts);
+      filterPersons(contacts);
+      setContactLists(contacts);
+      setAllContactList(contacts);
+      setFilteredData(contacts);
+      setPageNo(page);
+      setTotalPages(pagination.totalPages);
+      setTotalRecords(pagination.totalRecords);
+      setBoolVal(true);
+    } catch (error) {
+      if (request !== listRequestRef.current) return;
+      setContactLists([]);
+      setFilteredData([]);
+      setTotalPages(0);
+      setTotalRecords(0);
+      toast.error("Unable to load contacts. Please try again.");
+    } finally {
+      if (request === listRequestRef.current) setIsLoading(false);
+    }
+  };
 
   const filterData = (obj) => {
     const newData = contactLists.filter(
@@ -276,113 +284,15 @@ function Contacts(props) {
     const { name, value } = e.target;
     const nextFilters = { ...filterInput, [name]: value };
     setFilterInput(nextFilters);
-    if (name === "contactType") {
+    if (name === "contactType" || name === "status") {
       setPageNo(0);
       fetchContactListByPage(0, nextFilters);
     }
   };
 
-  const fetchContactList = () => {
-    setIsLoading(true);
-    allContacts({
-      ...filterInput,
-      sortField: sortField,
-      sortOrder: sortOrder.toUpperCase(),
-      pageNo: pageNo,
-      pageSize: pageSize,
-    })
-      .then((response) => {
-        if (response.data.success) {
-          setContactLists(response.data.data.contactLists);
-          setFilteredData(response.data.data.contactLists);
-          setTotalPages(response.data.metadata.page.totalPages);
-          setTotalRecords(response.data.metadata.page.totalRecords);
-          setIsLoading(false);
-        } else {
-          setIsLoading(false);
-          toast.error(
-            "There is some problem from server side, please try later."
-          );
-          // redirect to error page
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        setIsLoading(false);
-        toast.error(
-          "There is some problem from server side, please try later."
-        );
-        // redirect to error page
-      });
-  };
+  const fetchContactListByPage = (num, filters = filterInput) => loadContactPage({ page: num, filters });
 
-  const fetchContactListByPage = (num, filters = filterInput) => {
-    setIsLoading(true);
-    allContacts({
-      ...filters,
-      sortField: sortField,
-      sortOrder: sortOrder.toUpperCase(),
-      pageNo: num,
-      pageSize: pageSize,
-    })
-      .then((response) => {
-        if (response.data.success) {
-          setContactLists(response.data.data.contactLists);
-          setFilteredData(response.data.data.contactLists);
-          setTotalPages(response.data.metadata.page.totalPages);
-          setTotalRecords(response.data.metadata.page.totalRecords);
-          setIsLoading(false);
-        } else {
-          setIsLoading(false);
-          toast.error(
-            "There is some problem from server side, please try later."
-          );
-          // redirect to error page
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        setIsLoading(false);
-        toast.error(
-          "There is some problem from server side, please try later."
-        );
-        // redirect to error page
-      });
-  };
-
-  const fetchContactListBySort = (field, order) => {
-    setIsLoading(true);
-    allContacts({
-      ...filterInput,
-      sortField: field,
-      sortOrder: order.toUpperCase(),
-      pageNo: pageNo,
-      pageSize: pageSize,
-    })
-      .then((response) => {
-        if (response.data.success) {
-          setContactLists(response.data.data.contactLists);
-          setFilteredData(response.data.data.contactLists);
-          setTotalPages(response.data.metadata.page.totalPages);
-          setTotalRecords(response.data.metadata.page.totalRecords);
-          setIsLoading(false);
-        } else {
-          setIsLoading(false);
-          toast.error(
-            "There is some problem from server side, please try later."
-          );
-          // redirect to error page
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        setIsLoading(false);
-        toast.error(
-          "There is some problem from server side, please try later."
-        );
-        // redirect to error page
-      });
-  };
+  const fetchContactListBySort = (field, order) => loadContactPage({ field, order });
 
   const handleOpenSelectedContact = (contact) => {
     setSelectedContact(contact);
@@ -505,156 +415,17 @@ function Contacts(props) {
   };
 
   const changeNumberOfRows = (e) => {
-    setIsLoading(true);
-    setPageSize(e.target.value);
-    let currSize = e.target.value;
-
-    let tempTotalPages = Math.ceil(totalRecords / currSize);
-    let tempPageNo = tempTotalPages - 1;
-
-    if (tempPageNo < pageNo) {
-      setPageNo(tempPageNo);
-    } else {
-      tempPageNo = pageNo;
-    }
-
-    allContacts({
-      ...filterInput,
-      pageNo: tempPageNo,
-      pageSize: currSize,
-      sortField: sortField,
-      sortOrder: sortOrder.toUpperCase(),
-    })
-      .then((response) => {
-        if (response?.data?.success) {
-          setContactLists(response?.data?.data?.contactLists);
-          setFilteredData(response?.data?.data?.contactLists);
-          setTotalPages(response?.data?.metadata?.page?.totalPages);
-          setIsLoading(false);
-        } else {
-          setIsLoading(false);
-          toast.error(
-            "There is some problem from server side, please try later."
-          );
-          // redirect to error page
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        setIsLoading(false);
-        toast.error(
-          "There is some problem from server side, please try later."
-        );
-        // redirect to error page
-      });
+    const size = Number(e.target.value);
+    setPageSize(size);
+    const lastPage = Math.max(0, Math.ceil(totalRecords / size) - 1);
+    loadContactPage({ page: Math.min(pageNo, lastPage), size });
   };
 
-  const handleNextPage = () => {
-    setIsLoading(true);
-    let pg = pageNo + 1;
-    setPageNo(pg);
+  const handleNextPage = () => loadContactPage({ page: pageNo + 1 });
 
-    allContacts({
-      ...filterInput,
-      pageNo: pg,
-      pageSize: pageSize,
-      sortField: sortField,
-      sortOrder: sortOrder.toUpperCase(),
-    })
-      .then((response) => {
-        if (response?.data?.success) {
-          setContactLists(response?.data?.data?.contactLists);
-          setFilteredData(response?.data?.data?.contactLists);
-          setTotalPages(response?.data?.metadata?.page?.totalPages);
-          setIsLoading(false);
-        } else {
-          setIsLoading(false);
-          toast.error(
-            "There is some problem from server side, please try later."
-          );
-          // redirect to error page
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        setIsLoading(false);
-        toast.error(
-          "There is some problem from server side, please try later."
-        );
-        // redirect to error page
-      });
-  };
+  const handlePreviousPage = () => loadContactPage({ page: Math.max(0, pageNo - 1) });
 
-  const handlePreviousPage = () => {
-    setIsLoading(true);
-    let pg = pageNo - 1;
-    setPageNo(pg);
-
-    allContacts({
-      ...filterInput,
-      pageNo: pg,
-      pageSize: pageSize,
-      sortField: sortField,
-      sortOrder: sortOrder.toUpperCase(),
-    })
-      .then((response) => {
-        if (response.data.success) {
-          setContactLists(response.data.data.contactLists);
-          setFilteredData(response.data.data.contactLists);
-          setTotalPages(response.data.metadata.page.totalPages);
-          setIsLoading(false);
-        } else {
-          setIsLoading(false);
-          toast.error(
-            "There is some problem from server side, please try later."
-          );
-          // redirect to error page
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        setIsLoading(false);
-        toast.error(
-          "There is some problem from server side, please try later."
-        );
-        // redirect to error page
-      });
-  };
-
-  const handleJumpToPage = (num) => {
-    setIsLoading(true);
-    setPageNo(num - 1);
-
-    allContacts({
-      ...filterInput,
-      pageNo: num - 1,
-      pageSize: pageSize,
-      sortField: sortField,
-      sortOrder: sortOrder.toUpperCase(),
-    })
-      .then((response) => {
-        if (response.data.success) {
-          setContactLists(response.data.data.contactLists);
-          setFilteredData(response.data.data.contactLists);
-          setTotalPages(response.data.metadata.page.totalPages);
-          setIsLoading(false);
-        } else {
-          setIsLoading(false);
-          toast.error(
-            "There is some problem from server side, please try later."
-          );
-          // redirect to error page
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        setIsLoading(false);
-        toast.error(
-          "There is some problem from server side, please try later."
-        );
-        // redirect to error page
-      });
-  };
+  const handleJumpToPage = (num) => loadContactPage({ page: Math.max(0, num - 1) });
 
   const handleFilterSubmit = () => {
     setPageNo(0);
@@ -935,6 +706,15 @@ function Contacts(props) {
                           </Input>
                         </th>
                         <th>
+                          <label htmlFor="contact-status" className="d-flex">Status</label>
+                          <Input id="contact-status" name="status" type="select" value={filterInput.status}
+                            onChange={handleFilter} style={{ minWidth: "130px" }}>
+                            <option value="ACTIVE">Active</option>
+                            <option value="ARCHIVED">Archived</option>
+                            <option value="ALL">All</option>
+                          </Input>
+                        </th>
+                        <th>
                           <label
                             className="d-flex"
                             onClick={() => handleSortByLabel("emailAddress")}
@@ -1054,7 +834,7 @@ function Contacts(props) {
                     <tbody>
                       {filteredData?.length === 0 ? (
                         <tr>
-                          <td colSpan={9} style={{ textAlign: "center" }}>
+                          <td colSpan={10} style={{ textAlign: "center" }}>
                             <p>No records to display</p>
                           </td>
                         </tr>
@@ -1136,6 +916,11 @@ function Contacts(props) {
                                     <p className="mb-0">
                                       {contact.contactType}
                                     </p>
+                                  </td>
+                                  <td>
+                                    <Badge color={contact.status === "ARCHIVED" ? "secondary" : contact.status === "ACTIVE" ? "success" : "light"}>
+                                      {contact.status === "ARCHIVED" ? "Archived" : contact.status === "ACTIVE" ? "Active" : "—"}
+                                    </Badge>
                                   </td>
                                   <td>
                                     <OverlayTrigger
@@ -1245,6 +1030,11 @@ function Contacts(props) {
                                     </p>
                                   </td>
                                   <td>
+                                    <Badge color={contact.status === "ARCHIVED" ? "secondary" : contact.status === "ACTIVE" ? "success" : "light"}>
+                                      {contact.status === "ARCHIVED" ? "Archived" : contact.status === "ACTIVE" ? "Active" : "—"}
+                                    </Badge>
+                                  </td>
+                                  <td>
                                     <OverlayTrigger
                                       key="bottom"
                                       placement="bottom-start"
@@ -1269,8 +1059,7 @@ function Contacts(props) {
                                       {phone}
                                     </p>
                                   </td>
-                                  <th></th>
-                                  <th></th>
+                                  <td></td>
                                 </tr>
                               );
                             }
