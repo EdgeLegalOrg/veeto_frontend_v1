@@ -94,3 +94,9 @@ input:checked + .slider:before {
 .switch input:checked ~ .labels::before {
   opacity: 1;
 }
+
+/* Keep pending switches visibly disabled while native input blocks activation. */
+.switch.switch--disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

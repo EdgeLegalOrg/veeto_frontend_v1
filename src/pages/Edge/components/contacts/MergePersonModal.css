@@ -1,0 +1,41 @@
+/* Scope layout to this dialog: Contacts has global row and modal-body rules. */
+.modal-dialog.merge-person-modal {
+  width: calc(100% - 2rem);
+  max-width: 1000px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.merge-person-modal .modal-body {
+  padding: 1.25rem;
+}
+
+.merge-person-modal .modal-content,
+.merge-person-modal .modal-body,
+.merge-person-summaries > * {
+  min-width: 0;
+}
+
+.merge-person-modal .modal-title,
+.merge-person-modal td,
+.merge-person-summaries {
+  overflow-wrap: anywhere;
+}
+
+.merge-person-summaries {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .merge-person-summaries--pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 575.98px) {
+  .merge-person-modal .modal-body {
+    padding: 1rem;
+  }
+}

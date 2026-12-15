@@ -21,7 +21,6 @@ const initialData = {
   phoneNumber2: "",
   faxNumber: "",
   website: "",
-  disclaimer: "",
   defaultTemplateId: "",
   siteCode: "",
   timeZone: "",
@@ -67,13 +66,13 @@ const AddNewSite = (props) => {
   const [showWarning, setShowWarning] = useState(false);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [logoImg, setLogoImg] = useState({});
 
   const fetchRequired = () => {
     let arr = [];
     JSON.parse(window.localStorage.getItem("metaData"))?.site_info?.fields?.map(
       (f) => {
-        if (f.mandatory) {
+        // Removed site controls must not leave invisible mandatory-field errors.
+        if (f.mandatory && !["siteLogo", "logoPath", "preferredDisclaimer", "preferredDisclaimerId", "preferredTaxDisclaimerId", "disclaimer"].includes(f.fieldName)) {
           arr.push(f.fieldName);
         }
       },
@@ -329,17 +328,10 @@ const AddNewSite = (props) => {
       }
     });
 
-    let preferredDisclaimer = {
-      disclaimer: updatedData.disclaimer,
-    };
-
-    delete updatedData.disclaimer;
-
     let newData = {
       ...updatedData,
       preferredSiteAddress: updatedAdd,
       preferredBankAccount: updatedAcc,
-      preferredDisclaimer,
     };
 
     let inputFormData = new FormData();
@@ -348,7 +340,6 @@ const AddNewSite = (props) => {
       "siteInfoDetails",
       JSON.stringify({ requestId: uuidv1(), data: newData })
     );
-    inputFormData.append("siteLogo", logoImg.file);
 
     try {
       setLoading(true);
@@ -379,16 +370,6 @@ const AddNewSite = (props) => {
   const handleSelectOption = (e) => {
     const { name, value } = e.target;
     setPreferredAccount({ ...preferredAccount, [name]: value });
-  };
-
-  const handleUploadFile = (e) => {
-    e.preventDefault();
-    let file = e.target.files[0];
-    setLogoImg({
-      ...logoImg,
-      file: file,
-      filename: file.name,
-    });
   };
 
   return (
@@ -519,27 +500,6 @@ const AddNewSite = (props) => {
               maxLength={fieldLength["website".toLowerCase()]}
             />
           </div>
-
-          <div className="col-md-4 mt-3">
-            <TextInputField
-              label="Site Logo"
-              name="siteLogo"
-              placeholder="Site Logo"
-              type="file"
-              // value={logoImg.filename ? logoImg.filename : ''}
-              onChange={handleUploadFile}
-              accept="image/*"
-              required={requiredFields.indexOf("siteLogo") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("siteLogo") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter site logo"
-              // maxLength={fieldLength['phoneNumber1'.toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-8 mt-3"></div>
         </div>
 
         <div>
@@ -795,47 +755,6 @@ const AddNewSite = (props) => {
               />
             </div>
             <div className="col-md-4 mt-3"></div>
-          </div>
-        </div>
-
-        <div>
-          <div className="bg-light d-flex align-items-center justify-content-between p-3 mt-4 border">
-            <h5 className="mb-0">Preferred Tax Disclaimer</h5>
-          </div>
-          {/* <div className='customToast-inputDiv'>
-          <CustomTextInput
-            multiline
-            width='83%'
-            name='comments'
-            label='Comments'
-            value={formData.comments}
-            onChange={handleFormChange}
-            // invalid={submitted &&requiredFields.indexOf('email1') >= 0 ? true : false}
-            // maxLength={fieldLength['email1'.toLowerCase()]}
-          />
-        </div> */}
-          <div className="row">
-            <div className="col-md-6 mt-3">
-              <TextInputField
-                label="Tax Invoice Disclaimer"
-                type="textarea"
-                multiline
-                maxRows={3}
-                name="disclaimer"
-                placeholder="Tax Invoice Disclaimer"
-                value={formData.disclaimer}
-                onChange={handleFormChange}
-                required={requiredFields.indexOf("disclaimer") >= 0}
-                invalid={
-                  submitted && requiredFields.indexOf("disclaimer") >= 0
-                    ? true
-                    : false
-                }
-                invalidMessage="Disclaimer is required"
-                maxLength={fieldLength["disclaimer".toLowerCase()]}
-              />
-            </div>
-            <div className="col-md-6 mt-3"></div>
           </div>
         </div>
       </div>

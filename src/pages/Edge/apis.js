@@ -150,6 +150,16 @@ export const generatePrecedentApi = (obj) =>
 export const generatePrecedentDocumentsApi = (payload) =>
   API.post("/api/document/generatePrecedentDocuments", payload, { timeout: 0 });
 
+const taxInvoiceLetterheadsUrl = "/api/tax-invoice-letterheads";
+export const getTaxInvoiceLetterheads = () => API.get(taxInvoiceLetterheadsUrl);
+export const getTaxInvoiceLetterheadImage = (id) =>
+  API.get(`${taxInvoiceLetterheadsUrl}/${id}/image`, { responseType: "blob" });
+export const saveTaxInvoiceLetterhead = (formData, id) =>
+  id == null
+    ? API.post(taxInvoiceLetterheadsUrl, formData)
+    : API.put(`${taxInvoiceLetterheadsUrl}/${id}`, formData);
+export const deleteTaxInvoiceLetterhead = (id) => API.delete(`${taxInvoiceLetterheadsUrl}/${id}`);
+
 // Admin section update preferred (BankAccount, Address, and TaxDisclaimer)
 export const updatePreferred = (formData) =>
   API.patch("/api/siteinfo", {
@@ -167,6 +177,9 @@ export const updatePreferred = (formData) =>
       defaultTemplateId: formData.defaultTemplateId
         ? formData.defaultTemplateId
         : null,
+      ...(formData.limitedLiabilityNotice !== undefined
+        ? { limitedLiabilityNotice: formData.limitedLiabilityNotice }
+        : {}),
     },
   });
 
@@ -316,6 +329,16 @@ export const getInvoiceofMatter = (id) =>
 export const getUnpaidInvoiceOfMatter = (id) =>
   API.get(`/api/invoice/matter/${id}/final-unpaid?requestId=${uuidv1()}`);
 
+export const getInvoicePresentationOptions = (matterId, invoiceId) =>
+  API.get("/api/invoice/presentation-options", { params: { matterId, invoiceId } });
+
+export const previewMatterInvoice = (formData) =>
+  API.post("/api/invoice/preview-print", {
+    requestId: uuidv1(),
+    data: { ...formData, serviceLineList: Array.isArray(formData.serviceLineList)
+      ? formData.serviceLineList.map(normalizeInvoiceServiceLine) : formData.serviceLineList },
+  });
+
 export const getInvoiceById = (id) =>
   API.get(`/api/invoice/${id}?requestId=${uuidv1()}`);
 
@@ -449,6 +472,7 @@ export const allContacts = (filterData = {}) => {
     pageSize: filterData.pageSize ?? 25,
   });
   const criteria = {
+    textField: filterData.textField,
     contactCode: filterData.contactCode,
     contactType: filterData.contactType?.toUpperCase(),
     role: filterData.role,
@@ -459,6 +483,8 @@ export const allContacts = (filterData = {}) => {
     telephoneNumber: filterData.telephoneNumber,
     sortOn: filterData.sortField,
     sortType: filterData.sortOrder?.toUpperCase(),
+    excludeArchived: filterData.excludeArchived ? "true" : undefined,
+    status: filterData.status,
   };
   Object.entries(criteria).forEach(([key, value]) => {
     if (value != null && String(value).trim() !== "") params.set(key, String(value).trim());
@@ -470,7 +496,7 @@ export const fetchAllContactsWithoutFilter = () =>
   API.get(`/api/contacts?requestId=${uuidv1()}&textField=&type=`);
 
 export const fetchAllContactsFromDb = (type = "") =>
-  API.get(`/api/contacts/absolute?contactType=${type}`);
+  API.get(`/api/contacts/absolute?contactType=${type}&excludeArchived=true`);
 
 export const getContactDetails = (id, type) =>
   API.get(`/api/contacts/${type}/${id}?requestId=${uuidv1()}`);
@@ -484,6 +510,18 @@ export const deleteContacts = (contactIds, contactTypes) =>
     `/api/contacts/${contactIds}?requestId=${uuidv1()}&type=${contactTypes}`
   );
 export const editContact = (formData) => API.put(`/api/contacts`, formData);
+
+export const previewPersonMerge = (sourcePersonId, targetPersonId) =>
+  API.post(`/api/contacts/person/merge/preview`, {
+    requestId: uuidv1(),
+    data: { sourcePersonId, targetPersonId },
+  });
+
+export const executePersonMerge = (payload) =>
+  API.post(`/api/contacts/person/merge`, {
+    requestId: uuidv1(),
+    data: payload,
+  });
 
 export const getCustodyListOfContact = (id, type) =>
   API.get(`/api/contacts/${type}/${id}/custody-packet?requestId=${uuidv1()}`);
@@ -1457,6 +1495,8 @@ export const saveSettlementSheet = (matterId, sheet) =>
 // Settlement PDFs use the persisted worksheet version; revision downloads retain prior file copies.
 export const downloadSettlementPdf = (matterId, version) =>
   API.get(`/api/matter/${matterId}/settlement-sheet/pdf`, { params: { version }, responseType: "blob" });
+export const previewSettlementPdf = (matterId, sheet) =>
+  API.post(`/api/matter/${matterId}/settlement-sheet/pdf-preview`, sheet, { responseType: "blob" });
 export const saveSettlementPdf = (matterId, version) =>
   API.post(`/api/matter/${matterId}/settlement-sheet/pdf-attachment`, null, { params: { version } });
 export const fetchSettlementPdfRevisions = (matterId) => API.get(`/api/matter/${matterId}/settlement-sheet/pdf-revisions`);

@@ -38,7 +38,8 @@ import {
 } from "slices/layouts/reducer";
 import Safecustody from "./Safecustody";
 import { checkHasPermission } from "pages/Edge/utils/utilFunc";
-import { UPDATECONTACT } from "pages/Edge/utils/RightConstants";
+import { UPDATECONTACT, VIEWADMINTAB } from "pages/Edge/utils/RightConstants";
+import MergePersonModal from "./MergePersonModal";
 import { useRouteHistory } from "contexts/RouteHistoryContext";
 
 const searchField = {
@@ -94,8 +95,10 @@ function SingleContact(props) {
   const [enableButtons, setEnableButtons] = useState(false);
   const [updatedData, setUpdatedData] = useState({});
   const [warningData, setWarningData] = useState([]);
+  const [showMergeModal, setShowMergeModal] = useState(false);
 
   const canUpdateContact = checkHasPermission(UPDATECONTACT);
+  const canMergeContact = checkHasPermission(VIEWADMINTAB);
 
   const handleOpenPerson = async () => {
     setIsLoading(true);
@@ -716,12 +719,30 @@ function SingleContact(props) {
           <div className="d-flex flex-items-end">
             {contactType !== "" && enableButtons !== false && (
               <Fragment>
+                {canMergeContact &&
+                  contactType === "person" &&
+                  contactDetails?.id &&
+                  !contactDetails.flagDeactivated &&
+                  !contactDetails.mergedIntoPersonId && (
+                    <Button
+                      color="warning"
+                      className="mx-1"
+                      onClick={() => setShowMergeModal(true)}
+                    >
+                      Merge Contact
+                    </Button>
+                  )}
                 {showUpdateButton()}
                 {closeBtn()}
               </Fragment>
             )}
           </div>
         </div>
+        {contactType === "person" && contactDetails?.mergedIntoPersonId && (
+          <div className="alert alert-warning mx-3 mb-2">
+            This Person contact has been merged into Person #{contactDetails.mergedIntoPersonId} and archived. It cannot be restored independently.
+          </div>
+        )}
         <div className="row py-2">
           <div className="col-md-12">
             <Nav tabs className="nav nav-tabs nav-tabs-custom nav-success">
@@ -966,6 +987,23 @@ function SingleContact(props) {
             />
           </ModalBody>
         </Modal>
+      )}
+      {showMergeModal && contactType === "person" && (
+        <MergePersonModal
+          isOpen={showMergeModal}
+          toggle={() => setShowMergeModal(false)}
+          sourcePerson={contactDetails}
+          onMerged={(targetPersonId) => {
+            setShowMergeModal(false);
+            if (refreshList) refreshList(false);
+            setSelectedContact({
+              ...aboutProps,
+              contactId: targetPersonId,
+              contactType: "PERSON",
+            });
+            setBoolVal(false);
+          }}
+        />
       )}
     </div>
   );

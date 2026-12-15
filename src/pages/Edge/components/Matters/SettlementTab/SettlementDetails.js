@@ -3,7 +3,7 @@ import { useDispatch } from "react-redux";
 import { Button, Spinner, Modal, ModalHeader, ModalBody, ModalFooter } from "reactstrap";
 import { toast } from "react-toastify";
 import { resetFormStatusAction, updateFormStatusAction } from "slices/layouts/reducer";
-import { fetchSettlementSheet, saveSettlementSheet, downloadSettlementPdf, saveSettlementPdf, fetchSettlementPdfRevisions, downloadSettlementPdfRevision } from "../../../apis";
+import { fetchSettlementSheet, saveSettlementSheet, previewSettlementPdf, saveSettlementPdf, fetchSettlementPdfRevisions, downloadSettlementPdfRevision } from "../../../apis";
 import {
   adjustmentTitle,
   changeAdjustment,
@@ -175,8 +175,29 @@ const SettlementDetails = ({ data, isArchived = false, onClose }) => {
     }
   };
   const pdfReady = Boolean(sheet?.version != null && !sheet.validationError && !dirty && !adjustmentDraft && !totals?.errors.length && !saving && !pdfBusy);
+  const previewReady = Boolean(sheet && !loading && !saving && !pdfBusy);
   const pdfAction = async (action, revision) => {
-    if (pdfBusy || (action !== "revision" && !pdfReady)) return;
+    if (pdfBusy) return;
+    if (action === "save" && !pdfReady) return;
+    if (action === "preview") {
+      if (!previewReady) return;
+      if (adjustmentDraft && JSON.stringify(adjustmentDraft) !== initialAdjustment.current) {
+        const msg = "You have an unfinished adjustment in the Add Adjustment popup. Please save or cancel that adjustment first.";
+        setError(msg);
+        toast.warning(msg);
+        return;
+      }
+      if (totals?.errors?.length > 0) {
+        setError(totals.errors[0]);
+        toast.warning(totals.errors[0]);
+        return;
+      }
+      if (sheet.validationError && !dirty) {
+        setError(sheet.validationError);
+        toast.warning(sheet.validationError);
+        return;
+      }
+    }
     const requestedMatter = data.id;
     const isCurrent = () => activeRef.current && activeMatter.current === requestedMatter;
     setPdfBusy(action);
@@ -192,7 +213,7 @@ const SettlementDetails = ({ data, isArchived = false, onClose }) => {
         toast.success(`Settlement PDF saved as version ${response.data.revision}.`);
       } else {
         const response = action === "revision" ? await downloadSettlementPdfRevision(data.id, revision.revision)
-          : await downloadSettlementPdf(data.id, sheet.version);
+          : await previewSettlementPdf(data.id, input);
         const filename = revision?.filename || `Settlement Figures_${data.id}.pdf`;
         const header = response.headers?.["content-disposition"] || "";
         const encoded = header.match(/filename\*=UTF-8''([^;]+)/i);
@@ -268,7 +289,7 @@ const SettlementDetails = ({ data, isArchived = false, onClose }) => {
               {saving ? "Saving..." : "Save Figures"}
             </Button>
           )}
-          <Button color="primary" outline disabled={!pdfReady} onClick={() => pdfAction("preview")}>
+          <Button color="primary" outline disabled={!previewReady} onClick={() => pdfAction("preview")}>
             {pdfBusy === "preview" ? "Preparing PDF..." : "Print / PDF"}
           </Button>
           {editable && <Button color="primary" disabled={!pdfReady} onClick={() => pdfAction("save")}>
@@ -283,7 +304,7 @@ const SettlementDetails = ({ data, isArchived = false, onClose }) => {
       {sheet.validationError && (
         <div className="alert alert-warning" role="alert">
           Saved worksheet needs correction: {sheet.validationError}
-          <div className="small">Correct the indicated fields and save again before generating a new PDF. Existing saved values have been preserved.</div>
+          <div className="small">Correct the indicated fields, then click Print / PDF to preview the updated figures without saving. Existing saved values have been preserved.</div>
         </div>
       )}
       {error && (

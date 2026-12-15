@@ -1,7 +1,7 @@
 import SiteFinancialYearFields from "../SiteInfo/SiteFinancialYearFields";
 import { validateFinancialYearStart } from "../../../utils/financialYear";
 import React, { Fragment, useState, useEffect } from "react";
-import { updateSiteInfo, getAllBaseTemplates } from "../../../apis";
+import { updateSiteInfo, getAllBaseTemplates, getSiteById } from "../../../apis";
 import LoadingPage from "../../../utils/LoadingPage";
 import {
   ConfirmationAddressPopup,
@@ -58,15 +58,9 @@ const initAddress = {
   phoneNumber2: "",
 };
 
-const initDisclaimer = {
-  disclaimer: "",
-};
-
 const EditSiteInfo = (props) => {
   const { setShowEdit, refreshData, accTypeList } = props;
   const [formData, setFormData] = useState(initialData);
-  const [preferredDisclaimer, setPreferredDisclaimer] =
-    useState(initDisclaimer);
   const [preferredAccount, setPreferredAccount] = useState(initAcc);
   const [preferredAddress, setPreferredAddress] = useState(initAddress);
   const [tempSearchField, setTempSearchField] = useState(initAddress);
@@ -87,7 +81,8 @@ const EditSiteInfo = (props) => {
     let arr = [];
     JSON.parse(window.localStorage.getItem("metaData"))?.site_info?.fields?.map(
       (f) => {
-        if (f.mandatory) {
+        // Removed site controls must not leave invisible mandatory-field errors.
+        if (f.mandatory && !["siteLogo", "logoPath", "preferredDisclaimer", "preferredDisclaimerId", "preferredTaxDisclaimerId", "disclaimer"].includes(f.fieldName)) {
           arr.push(f.fieldName);
         }
       },
@@ -163,16 +158,18 @@ const EditSiteInfo = (props) => {
   }, []);
 
   useEffect(() => {
-    setFormData(props.selectedSite);
+    // Preferred disclaimer is no longer managed by this form.
+    const siteDetails = { ...props.selectedSite };
+    delete siteDetails.preferredDisclaimer;
+    delete siteDetails.preferredDisclaimerId;
+    delete siteDetails.expectedAllowNewMatterCreation;
+    setFormData(siteDetails);
     if (props?.selectedSite?.preferredSiteAddress) {
       setPreferredAddress(props?.selectedSite?.preferredSiteAddress);
       setTempSearchField(props?.selectedSite?.preferredSiteAddress);
     }
     if (props?.selectedSite?.preferredBankAccount) {
       setPreferredAccount(props?.selectedSite?.preferredBankAccount);
-    }
-    if (props?.selectedSite?.preferredDisclaimer) {
-      setPreferredDisclaimer(props?.selectedSite?.preferredDisclaimer);
     }
   }, [props.selectedSite]);
 
@@ -190,11 +187,6 @@ const EditSiteInfo = (props) => {
   const handleAccChange = (e) => {
     const { name, value } = e.target;
     setPreferredAccount({ ...preferredAccount, [name]: value });
-  };
-
-  const disclaimerChange = (e) => {
-    const { name, value } = e.target;
-    setPreferredDisclaimer({ ...preferredDisclaimer, [name]: value });
   };
 
   const handleSelectSuburb = (fieldName, obj) => {
@@ -344,13 +336,11 @@ const EditSiteInfo = (props) => {
     let updatedData = { ...formData };
     let updatedAdd = { ...tempSearchField };
     let updatedAcc = { ...preferredAccount };
-    let updatedDisclaimer = { ...preferredDisclaimer };
     delete updatedData["templateName"];
 
     const dataKeys = Object.keys(updatedData);
     const addKeys = Object.keys(updatedAdd);
     const accKeys = Object.keys(updatedAcc);
-    const disclamierKeys = Object.keys(updatedDisclaimer);
 
     dataKeys.forEach((key) => {
       if (updatedData[key] === "" || updatedData[key] === "None") {
@@ -370,18 +360,15 @@ const EditSiteInfo = (props) => {
       }
     });
 
-    disclamierKeys.forEach((key) => {
-      if (updatedDisclaimer[key] === "" || updatedDisclaimer[key] === "None") {
-        updatedDisclaimer = { ...updatedDisclaimer, [key]: null };
-      }
-    });
-
     let newData = {
       ...updatedData,
       preferredSiteAddress: updatedAdd,
       preferredBankAccount: updatedAcc,
-      preferredDisclaimer: updatedDisclaimer,
     };
+
+    // Matter creation is managed directly in the Sites list, not this form.
+    delete newData.allowNewMatterCreation;
+    delete newData.expectedAllowNewMatterCreation;
 
     let formInfoData = new FormData();
 
@@ -397,7 +384,14 @@ const EditSiteInfo = (props) => {
       setLoading(true);
       const { data } = await updateSiteInfo(formInfoData);
       if (data.success) {
-        updateLocalSiteInfo(newData);
+        // Publish the authoritative saved value, including a concurrent toggle
+        // preserved by an unrelated edit. A failed reload must not replay the draft.
+        try {
+          const { data: savedSite } = await getSiteById(formData.siteId);
+          if (savedSite?.success && savedSite.data) updateLocalSiteInfo(savedSite.data);
+        } catch (reloadError) {
+          console.error("Unable to refresh the saved site details:", reloadError);
+        }
         toast.success("Site details updated successfully");
         setShowEdit(false);
         refreshData();
@@ -736,36 +730,6 @@ const EditSiteInfo = (props) => {
               />
             </div>
             <div className="col-md-4 mt-3"></div>
-          </div>
-        </div>
-
-        <div>
-          <div className="bg-light d-flex align-items-center justify-content-between p-3 mt-4 border">
-            <h5 className="mb-0">Preferred Tax Disclaimer</h5>
-          </div>
-
-          <div className="row">
-            <div className="col-md-6 mt-3">
-              <TextInputField
-                type="textarea"
-                label="Tax Invoice Disclaimer"
-                multiline
-                maxRows={3}
-                name="disclaimer"
-                placeholder="Tax Invoice Disclaimer"
-                value={formData.disclaimer}
-                onChange={handleFormChange}
-                required={requiredFields.indexOf("disclaimer") >= 0}
-                invalid={
-                  submitted && requiredFields.indexOf("disclaimer") >= 0
-                    ? true
-                    : false
-                }
-                invalidMessage={"Tax Invoice Disclaimer is required"}
-                maxLength={fieldLength["disclaimer".toLowerCase()]}
-              />
-            </div>
-            <div className="col-md-6 mt-3"></div>
           </div>
         </div>
       </div>

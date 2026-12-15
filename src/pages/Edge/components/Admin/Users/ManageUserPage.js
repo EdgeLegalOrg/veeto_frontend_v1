@@ -233,6 +233,7 @@ const ManageUserPage = () => {
       setLoading(false);
     } catch (error) {
       console.error(error);
+      toast.error("The user list could not be refreshed. Displayed information may be outdated. Please reload and try again.");
       setLoading(false);
     }
   };
@@ -277,23 +278,42 @@ const ManageUserPage = () => {
   };
 
   const handleLockStatus = async (status) => {
-    if (selectedUser?.length === 1) {
-      setLoading(true);
-      let obj = userList.find((d) => d.id === selectedUser[0]);
-      try {
-        const { data } = await updateUserInfo({ ...obj, locked: status });
-        if (data.success) {
-          handleRefreshList();
-        } else {
-          toast.error("Something went wrong please try later.");
-        }
-        setLoading(false);
-      } catch (error) {
-        console.error(error);
-        setLoading(false);
-      }
-    } else {
+    if (loading) return;
+    if (selectedUser?.length !== 1) {
       toast.warning("Select one user at a time.");
+      return;
+    }
+
+    const obj = userList.find((d) => d.id === selectedUser[0]);
+    if (!obj || !obj.id) {
+      setSelectedUser([]);
+      toast.warning("Selected user is not in the current list. Please select a user again.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { data } = await updateUserInfo({ ...obj, locked: status });
+      if (data?.success) {
+        setSelectedUser([]);
+        toast.success(status ? "User locked successfully." : "User unlocked successfully.");
+        await handleRefreshList();
+      } else {
+        toast.error(
+          data?.error?.message ||
+            data?.message ||
+            "Something went wrong, please try later."
+        );
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error(
+        error?.response?.data?.error?.message ||
+          error?.response?.data?.message ||
+          (status ? "Failed to lock user." : "Failed to unlock user.")
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -383,7 +403,7 @@ const ManageUserPage = () => {
                   </button> */}
                   <Button
                     className="d-flex mx-1"
-                    disabled={selectedUser?.length === 0}
+                    disabled={loading || selectedUser?.length === 0}
                     onClick={() => handleLockStatus(true)}
                     color="success"
                   >
@@ -392,7 +412,7 @@ const ManageUserPage = () => {
                   </Button>
                   <Button
                     className="d-flex mx-1"
-                    disabled={selectedUser?.length === 0}
+                    disabled={loading || selectedUser?.length === 0}
                     onClick={() => handleLockStatus(false)}
                     color="success"
                   >
@@ -401,7 +421,7 @@ const ManageUserPage = () => {
                   </Button>
                   <Button
                     className="d-flex mx-1"
-                    disabled={selectedUser?.length === 0}
+                    disabled={loading || selectedUser?.length === 0}
                     onClick={handleSendLogonInfo}
                     color="success"
                   >

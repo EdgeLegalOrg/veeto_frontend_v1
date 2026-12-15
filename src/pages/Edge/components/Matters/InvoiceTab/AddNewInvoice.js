@@ -2,6 +2,7 @@ import React, { useEffect, useState, Fragment } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "reactstrap";
 import BillTo from "./BillTo";
+import InvoicePresentationFields from "./InvoicePresentationFields";
 import Address from "./Address";
 import LoadingPage from "../../../utils/LoadingPage";
 import moment from "moment";
@@ -58,6 +59,7 @@ const AddNewInvoice = (props) => {
   const [templateList, setTemplateList] = useState([]);
   const [formData, setFormData] = useState(initialData);
   const [loading, setLoading] = useState(false);
+  const [presentationStatus, setPresentationStatus] = useState({ loading: true, error: "", valid: false });
 
   useEffect(() => {
     if (props.data) {
@@ -267,6 +269,10 @@ const AddNewInvoice = (props) => {
   };
 
   const handleSaveInvoice = async () => {
+    if (presentationStatus.loading || presentationStatus.error) {
+      toast.error("Load the invoice letterhead and bank options before continuing.");
+      return;
+    }
     let invoiceData = {
       ...formData,
       matterId: props?.data?.id,
@@ -416,6 +422,7 @@ const AddNewInvoice = (props) => {
               className="mx-1"
               color="success"
               onClick={handleSaveInvoice}
+              disabled={loading || presentationStatus.loading || !!presentationStatus.error}
             >
               Save
             </Button>
@@ -457,6 +464,8 @@ const AddNewInvoice = (props) => {
             Template
           </Button>
         </div>
+        <InvoicePresentationFields matterId={props.data?.id} values={formData} setValues={setFormData}
+          disabled={false} onStatusChange={setPresentationStatus} />
         <div className="row m-2">
           <div className="col-md-3">
             <label>

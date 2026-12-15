@@ -1,6 +1,7 @@
 import React, { useEffect, useState, Fragment } from "react";
 import { Button } from "reactstrap";
 import BillTo from "./BillTo";
+import InvoicePresentationFields from "./InvoicePresentationFields";
 import Address from "./Address";
 import LoadingPage from "../../../utils/LoadingPage";
 import {
@@ -9,6 +10,7 @@ import {
   getInvoiceTemplate,
   getServiceLine,
   printMatterInvoice,
+  previewMatterInvoice,
 } from "../../../apis";
 import ItemsList from "./ItemsList";
 import ServiceLineSelected from "./ServiceLineSelected";
@@ -63,6 +65,7 @@ const EditInvoice = (props) => {
   const [templateList, setTemplateList] = useState([]);
   const [formData, setFormData] = useState(initialData);
   const [loading, setLoading] = useState(false);
+  const [presentationStatus, setPresentationStatus] = useState({ loading: true, error: "", valid: false });
 
   useEffect(() => {
     if (props.data) {
@@ -288,6 +291,10 @@ const EditInvoice = (props) => {
   };
 
   const handleUpdate = async (arg) => {
+    if (presentationStatus.loading || presentationStatus.error) {
+      toast.error("Load the invoice letterhead and bank options before continuing.");
+      return;
+    }
     let invoiceData = { ...formData };
 
     if (arg) {
@@ -398,7 +405,7 @@ const EditInvoice = (props) => {
                   color="danger"
                   size="sm"
                   className="mx-1"
-                  disabled={checkForDisable()}
+                  disabled={checkForDisable() || presentationStatus.loading || !!presentationStatus.error}
                   onClick={() => handleDeleteBillTo(i)}
                 >
                   <AiOutlineClose size={18} />
@@ -437,6 +444,10 @@ const EditInvoice = (props) => {
   };
 
   const handleMarkFinal = () => {
+    if (!formData.flagFinal && !presentationStatus.valid) {
+      toast.error("Select the invoice letterhead and bank details before finalising.");
+      return;
+    }
     if (!formData.invoiceDueDate) {
       toast.error("Due Date is required!");
     } else {
@@ -444,7 +455,6 @@ const EditInvoice = (props) => {
         ...formData,
         flagFinal: !formData.flagFinal,
       };
-      setFormData(invoiceData);
       handleUpdate({ ...invoiceData, flagExportAllowed: true });
 
       setTimeout(() => {
@@ -483,8 +493,13 @@ const EditInvoice = (props) => {
   };
 
   const printInvoice = async (id, invoiceNumber) => {
+    if (!formData.flagFinal && !presentationStatus.valid) {
+      toast.error("Select the invoice letterhead and bank details before printing.");
+      return;
+    }
+    let newTab;
     try {
-      const newTab = window.open("about:blank", "_blank"); // Open a blank page in new tab
+      newTab = window.open("about:blank", "_blank"); // Open a blank page in new tab
 
       if (!newTab || newTab.closed || typeof newTab.closed === "undefined") {
         // Popup window was blocked or failed to open
@@ -497,7 +512,9 @@ const EditInvoice = (props) => {
         }
       }
 
-      const { data } = await printMatterInvoice(id);
+      const { data } = formData.flagFinal
+        ? await printMatterInvoice(id)
+        : await previewMatterInvoice({ ...formData, matterId: props.data?.id });
       const html = data;
 
       if (newTab) {
@@ -507,7 +524,8 @@ const EditInvoice = (props) => {
         newTab.document.title = formatInvoiceTitle(id, invoiceNumber);
       }
     } catch (error) {
-      console.error("Error fetching HTML:", error);
+      if (newTab && !newTab.closed) newTab.close();
+      toast.error(error?.response?.data?.message || "Unable to generate the invoice.");
     }
   };
 
@@ -515,7 +533,7 @@ const EditInvoice = (props) => {
     if (formData.flagFinal) {
       if (checkHasPermission(UNDOFINALINVOICE)) {
         return (
-          <Button className="d-flex mx-1" onClick={getDueDate}>
+          <Button className="d-flex mx-1" disabled={!presentationStatus.valid || loading} onClick={getDueDate}>
             Un-Mark Final
           </Button>
         );
@@ -524,7 +542,7 @@ const EditInvoice = (props) => {
       }
     } else {
       return (
-        <Button className="d-flex mx-1" onClick={getDueDate}>
+        <Button className="d-flex mx-1" disabled={!presentationStatus.valid || loading} onClick={getDueDate}>
           Mark Final
         </Button>
       );
@@ -574,6 +592,8 @@ const EditInvoice = (props) => {
               )}
             </div>
           </div>
+          <InvoicePresentationFields matterId={props.data?.id} invoiceId={props.invoiceData?.id} values={formData}
+            setValues={setFormData} disabled={!!formData.flagFinal} onStatusChange={setPresentationStatus} />
           <div className="mt-2 d-flex align-items-center">
             <div className="me-5">
               <label>Total Amount</label>

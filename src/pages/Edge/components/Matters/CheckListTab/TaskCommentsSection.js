@@ -3,6 +3,7 @@ import { Button, Input, Spinner } from "reactstrap";
 import { toast } from "react-toastify";
 import { addTaskComment, fetchTaskComments } from "pages/Edge/apis";
 import { formatDateFunc } from "pages/Edge/utils/utilFunc";
+import { userInitials } from "pages/Edge/utils/userInitials";
 
 const formatDateTime = (value) => formatDateFunc(value, "DD-MM-YYYY h:mm A") || "";
 
@@ -149,8 +150,8 @@ const TaskCommentsSection = ({ trackerId, taskId, isOpen, canWrite, draft, onDra
           {comments.map((entry) => (
             <div key={`task-comment-${entry.id}`} className="d-flex mb-3 workflow-comment">
               <div className="avatar-xs me-2 flex-shrink-0">
-                <div className="avatar-title bg-light rounded-circle text-primary fs-14">
-                  <i className="ri-user-3-line" />
+                <div className="avatar-title bg-light rounded-circle text-primary fs-14" title={entry.staffName || "Unknown user"}>
+                  {entry.staffName?.trim() ? userInitials(entry.staffName) : <i className="ri-user-3-line" />}
                 </div>
               </div>
               <div className="flex-grow-1 min-w-0">

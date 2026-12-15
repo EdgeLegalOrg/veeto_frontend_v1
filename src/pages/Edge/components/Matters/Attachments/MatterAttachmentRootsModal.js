@@ -1,13 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Button, Input, Modal, ModalBody, ModalFooter, ModalHeader, Spinner } from "reactstrap";
 import { API } from "../../../apis";
+import { folderLabels } from "./attachmentFolderLabels";
 
 const errorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.response?.data?.error?.message || fallback;
 
-const RootDetails = ({ root }) => (
+const RootDetails = ({ root, label }) => (
   <span className="text-break">
-    <strong>{root.name}</strong>{root.defaultRoot && <span className="badge bg-light text-dark ms-2">Current default</span>}
+    <strong>{label || root.name}</strong>{root.defaultRoot && <span className="badge bg-light text-dark ms-2">Current default</span>}
     <small className="d-block text-muted">
       #{root.id} · {root.provider === "ONEDRIVE" ? "Cloud storage" : root.provider === "SERVER" ? "Server storage" : root.provider || "Storage unknown"}
       {root.createdDate && ` · Created ${new Date(root.createdDate).toLocaleDateString("en-AU")}`}
@@ -18,6 +19,8 @@ const RootDetails = ({ root }) => (
 
 const MatterAttachmentRootsModal = ({ isOpen, matterId, matterNumber, onClose, onChanged }) => {
   const [roots, setRoots] = useState([]);
+  // Share the tree's ID-based suffix assignment in every modal section.
+  const labels = useMemo(() => folderLabels(roots, matterNumber), [roots, matterNumber]);
   const [defaultRootId, setDefaultRootId] = useState("");
   const [removeIds, setRemoveIds] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -86,7 +89,7 @@ const MatterAttachmentRootsModal = ({ isOpen, matterId, matterNumber, onClose, o
                       setDefaultRootId(String(root.id));
                       setRemoveIds((ids) => ids.filter((id) => id !== root.id));
                     }} />
-                  <span><RootDetails root={root} />
+                  <span><RootDetails root={root} label={labels.get(root.id)} />
                     {!root.eligibleForDefault && <small className="d-block" style={{ color: "#92400e" }}>Outside the current upload configuration</small>}
                   </span>
                 </label>
@@ -104,7 +107,7 @@ const MatterAttachmentRootsModal = ({ isOpen, matterId, matterNumber, onClose, o
                         const checked = event.target.checked;
                         setRemoveIds((ids) => checked ? [...ids, root.id] : ids.filter((id) => id !== root.id));
                       }} />
-                    <RootDetails root={root} />
+                    <RootDetails root={root} label={labels.get(root.id)} />
                   </label>
                 ))}
             </fieldset>
@@ -117,7 +120,7 @@ const MatterAttachmentRootsModal = ({ isOpen, matterId, matterNumber, onClose, o
               <Alert key={result.rootId} color={result.removed ? "success" : "warning"} className="mb-2"
                 style={result.removed ? undefined : { backgroundColor: "#fffbeb", borderColor: "#fde68a", color: "#92400e" }}>
 
-                <strong>{roots.find((root) => root.id === result.rootId)?.name || result.name} (#{result.rootId})</strong>
+                <strong>{labels.get(result.rootId) || result.name} (#{result.rootId})</strong>
                 <p className="mb-1">{result.removed ? "Empty root removed." : "Root retained."}</p>
                 {result.issues.length > 0 && <ul className="mb-0">{result.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
               </Alert>

@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useDispatch } from "react-redux";
 import "../../stylesheets/contacts.css";
 import { v1 as uuidv1 } from "uuid";
 import { Button, Input, Modal, ModalHeader, ModalBody } from "reactstrap";
-import { createContact, checkPersonExist } from "../../apis";
+import { createContact } from "../../apis";
+import { ConfirmationAddressPopup } from "../customComponents/CustomComponents";
 import {
-  ConfirmationPersonPopup,
-  ConfirmationAddressPopup,
-} from "../customComponents/CustomComponents";
+  useMatterContactRoles,
+  MatterRoleSection,
+  ContactDuplicateBanner,
+} from "./ContactSaveFeedback";
+import { toast } from "react-toastify";
 import { formatDateFunc } from "../../utils/utilFunc";
 import {
   TextInputField,
@@ -75,7 +78,31 @@ const searchField = {
 };
 
 function AddPerson(props) {
-  const { allCountries, postalList, roleList, refresh, companyList } = props;
+  const {
+    refresh,
+    companyList,
+    matterId,
+    matterType,
+    matterSubType,
+    onBackToSearch,
+  } = props;
+  const allCountries =
+    props.allCountries ||
+    JSON.parse(window.localStorage.getItem("countryList")) ||
+    [];
+  const postalList =
+    props.postalList ||
+    JSON.parse(window.localStorage.getItem("postalList")) ||
+    [];
+  const roleList =
+    props.roleList ||
+    JSON.parse(window.localStorage.getItem("roleList")) ||
+    [];
+  const {
+    roleList: matterRoleList,
+    selectedRoles: selectedMatterRoles,
+    toggleRole: toggleMatterRole,
+  } = useMatterContactRoles(matterId, matterType, matterSubType);
   const dispatch = useDispatch();
   const [personDetails, setPersonDetails] = useState(initialData);
   const [tempPersonDetails, setTempPersonDetails] = useState(initialData);
@@ -100,6 +127,23 @@ function AddPerson(props) {
   const [warningData, setWarningData] = useState([]);
   const [disabled, setDisabled] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [duplicateMatches, setDuplicateMatches] = useState([]);
+  const [duplicateIsWarning, setDuplicateIsWarning] = useState(false);
+
+  // A warning only authorises the exact fields and roles that were reviewed.
+  const duplicateInputKey = JSON.stringify([personDetails, tempSearchField, selectedMatterRoles, matterId, otherDetails]);
+  const currentInputRef = useRef(duplicateInputKey);
+  const reviewedInputRef = useRef(null);
+  currentInputRef.current = duplicateInputKey;
+
+  useEffect(() => {
+    reviewedInputRef.current = null;
+    setCompleteData(null);
+    setDuplicateIsWarning(false);
+    setDuplicateMatches([]);
+    setSaveError("");
+  }, [duplicateInputKey]);
 
   useEffect(() => {
     const isChanged =
@@ -162,7 +206,7 @@ function AddPerson(props) {
       });
     };
 
-    if (!boolVal) {
+    if (!boolVal && allCountries.length > 0 && allCountries[0]?.states?.length > 0) {
       fetchRequired();
       fetchFieldLength();
       setCountriesAndStates();
@@ -323,24 +367,60 @@ function AddPerson(props) {
   };
 
   const handleCreatePerson = async (formData) => {
+    const submittedInputKey = currentInputRef.current;
     try {
       setDisabled(true);
+      setSaveError("");
+      setDuplicateMatches([]);
+      setDuplicateIsWarning(false);
+
       const { data } = await createContact({
         requestId: uuidv1(),
         data: formData,
       });
-      setPersonDetails(initialData);
-      setCompleteData(null);
-      props.close(true);
-      refresh(false);
-      setDisabled(false);
+
+      if (data?.success) {
+        setPersonDetails(initialData);
+        setCompleteData(null);
+        props.close(true);
+        if (refresh) refresh(false);
+      } else {
+        const msg =
+          data?.error?.message || "Failed to save person. Please try again.";
+        const matches = data?.data?.matches || [];
+        const isWarn = Boolean(data?.data?.warning);
+        if (isWarn && submittedInputKey !== currentInputRef.current) {
+          setCompleteData(null);
+          setSaveError("Contact details changed. Click Add to check them again.");
+          return;
+        }
+        reviewedInputRef.current = isWarn ? submittedInputKey : null;
+        setSaveError(msg);
+        setDuplicateMatches(matches);
+        setDuplicateIsWarning(isWarn);
+        setCompleteData(isWarn ? formData : null);
+        toast.warning(msg);
+      }
     } catch (error) {
-      setDisabled(false);
       console.error(error);
+      const msg = "Failed to save person. Please check your connection and try again.";
+      setSaveError(msg);
+      setDuplicateMatches([]);
+      setDuplicateIsWarning(false);
+      toast.error(msg);
+    } finally {
+      setDisabled(false);
     }
   };
 
   const handleAddNewPerson = async () => {
+    if (matterId && selectedMatterRoles.length === 0) {
+      setSubmitted(true);
+      toast.warning("Please select at least one matter role.");
+      setDisabled(false);
+      return;
+    }
+
     const keys = Object.keys(personDetails);
     let personData = { ...personDetails, ...tempSearchField };
     keys.forEach((key) => {
@@ -356,28 +436,16 @@ function AddPerson(props) {
     const formData = {
       companyId: otherDetails.companyId,
       siteId: otherDetails.siteId,
+      ...(matterId
+        ? { matterId, contactRoleList: selectedMatterRoles }
+        : {}),
+      confirmDuplicate: false,
       person: {
         ...personData,
       },
     };
 
-    try {
-      setDisabled(true);
-      const { data } = await checkPersonExist(personData);
-      if (!data.success) {
-        setWarningMsg(data.error.message);
-        setExistingPerson(data.data.personList);
-        setWarningExist(true);
-        setCompleteData(formData);
-        setDisabled(false);
-      } else {
-        setDisabled(false);
-        handleCreatePerson(formData);
-      }
-    } catch (err) {
-      setDisabled(false);
-      console.error(err);
-    }
+    await handleCreatePerson(formData);
   };
 
   function checkFields(obj, fields) {
@@ -1307,6 +1375,33 @@ function AddPerson(props) {
           <div className="col-md-3" />
           <div className="mb-4" />
         </div>
+        <MatterRoleSection
+          matterId={matterId}
+          roleList={matterRoleList}
+          selectedRoles={selectedMatterRoles}
+          onToggleRole={toggleMatterRole}
+          submitted={submitted}
+        />
+        <ContactDuplicateBanner
+          errorMsg={saveError}
+          matches={duplicateMatches}
+          isWarning={duplicateIsWarning}
+          onBackToSearch={onBackToSearch}
+          onConfirmSaveAnyway={
+            completeData
+              ? () => {
+                  if (reviewedInputRef.current !== currentInputRef.current) {
+                    setCompleteData(null);
+                    setDuplicateIsWarning(false);
+                    setSaveError("Contact details changed. Click Add to check them again.");
+                    return;
+                  }
+                  return handleCreatePerson({ ...completeData, confirmDuplicate: true });
+                }
+              : null
+          }
+          disabled={disabled}
+        />
         <div
           className="bg-light mt-2"
           style={{
@@ -1316,16 +1411,28 @@ function AddPerson(props) {
             padding: "8px 16px",
           }}
         >
+          {onBackToSearch && (
+            <Button
+              onClick={onBackToSearch}
+              color="secondary"
+              type="button"
+              disabled={disabled}
+              className="mx-1"
+            >
+              Back to Search
+            </Button>
+          )}
           <Button
             onClick={props.close}
             color="danger"
             type="button"
+            disabled={disabled}
             className="mx-1"
           >
             Cancel
           </Button>
-          <Button color="success" type="submit" className="mx-1">
-            Add
+          <Button color="success" type="submit" disabled={disabled} className="mx-1">
+            {disabled ? "Saving..." : "Add"}
           </Button>
         </div>
       </form>

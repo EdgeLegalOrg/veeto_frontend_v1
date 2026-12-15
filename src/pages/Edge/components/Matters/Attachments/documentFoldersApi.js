@@ -11,6 +11,8 @@ export const documentFoldersApi = (contextType, contextId) => {
     create: (parentId, name) => API.post(`${url}/folders`, { parentId, name }),
     rename: (folder, name) => API.patch(`${url}/folders/${folder.id}`, { name, version: folder.version }),
     moveFolder: (folder, parentId) => API.post(`${url}/folders/${folder.id}/move`, { parentId, version: folder.version }),
+    moveEmailGroup: (folder, parentId) => API.post(`${url}/email-groups/${encodeURIComponent(folder.emailUploadGroupId)}/move`,
+      { folderId: folder.id, parentId, version: folder.version }),
     remove: (id) => API.delete(`${url}/folders/${id}`),
     moveFiles: (fileIds, folderId) => API.post(`${url}/files/move`, { fileIds, folderId }),
     move: (fileId, folderId) => API.post(`${url}/files/${fileId}/move`, { folderId }),

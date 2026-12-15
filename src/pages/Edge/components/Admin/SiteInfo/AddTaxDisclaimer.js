@@ -40,11 +40,11 @@ const AddTaxDisclaimer = (props) => {
         <div className="row">
           <div className="col-md-12 mt-3">
             <TextInputField
-              label="Preferred Tax Disclaimer"
+              label="Standard Tax Disclaimer"
               type="textarea"
               cols={3}
               name="disclaimer"
-              placeholder="Preferred Tax Disclaimer"
+              placeholder="Standard Tax Disclaimer"
               value={formData.disclaimer}
               onChange={handleFormChange}
               // required={requiredFields.indexOf('email1') >= 0 ? true : false}

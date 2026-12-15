@@ -10,7 +10,7 @@ import {
   ModalHeader,
   ModalBody,
 } from "reactstrap";
-import AddNewPerson from "./ContactRelated/AddNewPerson";
+import AddPerson from "../contacts/addPerson";
 import { fetchAllContactsFromDb, unlinkMatterContact } from "../../apis";
 import LoadingPage from "../../utils/LoadingPage";
 import { AlertPopup } from "../customComponents/CustomComponents";
@@ -248,6 +248,7 @@ const MatterContacts = (props) => {
   };
 
   const handleOpenPerson = async () => {
+    setLinkContact(false);
     setDisabled(true);
     setLoading(true);
     try {
@@ -269,6 +270,7 @@ const MatterContacts = (props) => {
   };
 
   const handleOpenOrg = async () => {
+    setLinkContact(false);
     setDisabled(true);
     setLoading(true);
     try {
@@ -691,10 +693,17 @@ const MatterContacts = (props) => {
             Add New Person
           </ModalHeader>
           <ModalBody>
-            <AddNewPerson
+            <AddPerson
               close={() => {
                 setNewPerson(false);
-                setIsReload(true);
+              }}
+              refresh={refresh}
+              matterId={data?.id}
+              matterType={data?.type}
+              matterSubType={data?.subType}
+              onBackToSearch={() => {
+                setNewPerson(false);
+                setLinkContact(true);
               }}
               companyList={companyList}
             />
