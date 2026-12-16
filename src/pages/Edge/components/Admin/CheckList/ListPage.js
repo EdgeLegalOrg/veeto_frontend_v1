@@ -44,19 +44,8 @@ const ListPage = () => {
     }
   };
 
-  const openAddForm = async () => {
-    if (task?.length <= 0) {
-      let list = await fetchAllTask();
-
-      if (list && list?.length > 0) {
-        setTask(list);
-        setAdd(true);
-      }
-      setLoading(false);
-    } else {
-      setAdd(true);
-    }
-  };
+  // New checklists create tasks inline and do not require an existing task library.
+  const openAddForm = () => setAdd(true);
 
   const openEditForm = async () => {
     if (editLoading) return;

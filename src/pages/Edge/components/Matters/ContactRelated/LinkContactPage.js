@@ -85,8 +85,8 @@ const LinkContactPage = (props) => {
 
   const runSearch = async (queryText = searchText, page = 0) => {
     const trimmed = queryText.trim();
-    if (!trimmed) {
-      setSearchError("Please enter a name, organisation, email, phone, or contact code to search.");
+    if (trimmed.length < 2) {
+      setSearchError("Enter at least 2 characters to search.");
       setHasCompletedSearch(false);
       setResults([]);
       return;
@@ -154,6 +154,13 @@ const LinkContactPage = (props) => {
       }
     }
   };
+
+  // Debounce requests while typing. Input changes invalidate older responses immediately.
+  useEffect(() => {
+    if (searchText.trim().length < 2) return;
+    const timer = setTimeout(() => runSearch(searchText), 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
   useEffect(() => {
     if (isReload) {
@@ -292,7 +299,7 @@ const LinkContactPage = (props) => {
             <Button
               type="button"
               color="primary"
-              disabled={searching || !searchText.trim()}
+              disabled={searching || searchText.trim().length < 2}
               onClick={() => runSearch(searchText)}
             >
               {searching ? "Searching..." : "Search"}
@@ -446,7 +453,7 @@ const LinkContactPage = (props) => {
           </Button>
         </div>
       </div>
-      {(loading || searching) && <LoadingPage />}
+      {loading && <LoadingPage />}
     </Fragment>
   );
 };
