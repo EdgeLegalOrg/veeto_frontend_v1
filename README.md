@@ -2,6 +2,10 @@
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
+## Internal messaging
+
+See [Internal messaging — basic screen](docs/messaging.md) for the Messages sidebar entry, staff search, conversation/history browsing, manual refresh and acceptance checks. Message sending and live delivery are separate deliveries.
+
 ## Available Scripts
 
 In the project directory, you can run:

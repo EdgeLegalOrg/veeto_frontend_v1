@@ -225,6 +225,13 @@ const Navdata = () => {
       },
     },
     {
+      id: "Messages",
+      label: "Messages",
+      icon: "ri-message-3-line",
+      link: "/messages",
+      show: true,
+    },
+    {
       id: "safe-custody",
       label: "Safe Custody",
       icon: " ri-safe-line",

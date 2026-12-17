@@ -1,0 +1,50 @@
+import { v4 as uuidv4 } from "uuid";
+import { API } from "../../apis";
+
+/** Use the authenticated API instance; company, office and sender never come from UI parameters. */
+const envelope = (response) => {
+  const body = response.data;
+  if (!body?.success) throw new Error(body?.error?.message || "Messaging could not be loaded. Please retry.");
+  return body;
+};
+
+export const listConversations = (page, signal) =>
+  API.get("/api/messaging/conversations", { params: { requestId: uuidv4(), page, pageSize: 25 }, signal }).then(envelope);
+
+export const searchRecipients = (query, page, signal) =>
+  API.get("/api/messaging/recipients", { params: { requestId: uuidv4(), query, page, pageSize: 25 }, signal }).then(envelope);
+
+export const startConversation = (recipientUserId, signal) =>
+  API.post("/api/messaging/conversations", { requestId: uuidv4(), data: { recipientUserId } }, { signal }).then(envelope);
+
+export const getConversation = (id, signal) =>
+  API.get(`/api/messaging/conversations/${id}`, { params: { requestId: uuidv4() }, signal }).then(envelope);
+
+export const getHistory = (id, beforeSequence, signal) =>
+  API.get(`/api/messaging/conversations/${id}/messages`, {
+    params: { requestId: uuidv4(), pageSize: 50, ...(beforeSequence == null ? {} : { beforeSequence }) },
+    signal,
+  }).then(envelope);
+
+export const messagingStatus = (error) => error?.response?.status || error?.status;
+export const messagingError = (error) => {
+  switch (messagingStatus(error)) {
+    case 401:
+      return "Your session is no longer available. Please sign in again.";
+    case 403:
+      return "Messaging is unavailable for this account or office. Please contact your administrator.";
+    case 404:
+      return "This conversation or colleague is no longer available. Refresh and try again.";
+    default:
+      return messagingStatus(error) >= 500
+        ? "Messaging could not be loaded. Please try again."
+        : error?.response?.data?.message ||
+            error?.response?.data?.error?.message ||
+            error?.message ||
+            "Messaging could not be loaded. Please try again.";
+  }
+};
+
+/** Used only for display; the backend independently verifies both canonical and participant membership. */
+export const otherParticipant = (conversation, userId) =>
+  conversation?.participants?.find((person) => String(person.userId) !== String(userId));

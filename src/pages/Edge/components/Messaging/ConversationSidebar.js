@@ -1,0 +1,193 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Button, Input, Spinner } from "reactstrap";
+import { formatDateTimeFunc } from "../../utils/utilFunc";
+import { userInitials } from "../../utils/userInitials";
+import { otherParticipant } from "./api";
+
+export const MessagingNotice = ({ children, retry }) => (
+  <div className="alert alert-danger m-3" role="alert">
+    <div>{children}</div>
+    {retry && (
+      <Button color="outline-danger" size="sm" className="mt-2" onClick={retry}>
+        Retry
+      </Button>
+    )}
+  </div>
+);
+
+export const MessagingAvatar = ({ name }) => (
+  <span className="messaging-avatar flex-shrink-0" aria-hidden="true">
+    {userInitials(name)}
+  </span>
+);
+
+/** Only one-to-one conversations and eligible staff appear here; no demo groups or online indicators. */
+export default function ConversationSidebar({
+  tab,
+  setTab,
+  query,
+  setQuery,
+  list,
+  recipients,
+  selectedId,
+  userId,
+  onSelect,
+  onStart,
+  starting,
+  startError,
+}) {
+  const searching = tab === "new";
+  const visible = searching ? recipients : list;
+  const queryReady = query.trim().length >= 2;
+  const [chatQuery, setChatQuery] = useState("");
+  const searchInput = useRef(null);
+  const rows = searching
+    ? visible.rows
+    : visible.rows.filter((row) =>
+        (otherParticipant(row, userId)?.fullName || "Staff member").toLowerCase().includes(chatQuery.trim().toLowerCase()),
+      );
+
+  useEffect(() => {
+    if (searching) searchInput.current?.focus();
+  }, [searching]);
+
+  return (
+    <aside className="messaging-sidebar" aria-label="Conversations and staff search">
+      <div className="messaging-sidebar-top">
+        <div className="d-flex align-items-center justify-content-between mb-4 gap-2">
+          <h4 className="mb-0">Chats</h4>
+          <Button
+            className="messaging-icon-button"
+            color="light"
+            aria-label="Start a conversation"
+            title="Start a conversation"
+            onClick={() => {
+              setTab("new");
+              searchInput.current?.focus();
+            }}
+          >
+            <i className="ri-add-line" aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="messaging-search">
+          <i className="ri-search-line" aria-hidden="true" />
+          <label htmlFor="messaging-search" className="visually-hidden">
+            {searching ? "Search staff by name" : "Search loaded conversations"}
+          </label>
+          <Input
+            id="messaging-search"
+            innerRef={searchInput}
+            type="search"
+            maxLength={100}
+            autoComplete="off"
+            value={searching ? query : chatQuery}
+            placeholder={searching ? "Search staff by name…" : "Search chats…"}
+            onChange={(event) => (searching ? setQuery(event.target.value) : setChatQuery(event.target.value))}
+          />
+        </div>
+        {!searching && chatQuery.trim() && (
+          <div className="small text-muted mt-2">Searches loaded conversations. Load more to include older chats.</div>
+        )}
+      </div>
+      <div className="messaging-tabs" role="group" aria-label="Message lists">
+        <Button
+          color="link"
+          className={`messaging-tab ${!searching ? "is-active" : ""}`}
+          aria-pressed={!searching}
+          onClick={() => setTab("conversations")}
+        >
+          Chats
+        </Button>
+        <Button
+          color="link"
+          className={`messaging-tab ${searching ? "is-active" : ""}`}
+          aria-pressed={searching}
+          onClick={() => setTab("new")}
+        >
+          Staff
+        </Button>
+      </div>
+      <div className="messaging-list-heading">
+        <span>{searching ? "Staff in this office" : "Direct messages"}</span>
+        {!searching && (
+          <Button
+            className="messaging-icon-button"
+            size="sm"
+            color="light"
+            aria-label="Refresh conversations"
+            title="Refresh conversations"
+            disabled={list.loading}
+            onClick={list.refresh}
+          >
+            <i className="ri-refresh-line" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+      <div className="messaging-sidebar-scroll" aria-busy={visible.loading}>
+        {startError && <MessagingNotice>{startError}</MessagingNotice>}
+        {searching && !queryReady && <p className="text-muted p-3">Enter at least two characters to find a colleague.</p>}
+        {visible.error && <MessagingNotice retry={visible.loading ? undefined : visible.retry}>{visible.error}</MessagingNotice>}
+        {visible.loading && !visible.rows.length && (
+          <div className="p-4 text-center" role="status">
+            <Spinner size="sm" className="me-2" />
+            {searching ? "Searching staff…" : "Loading conversations…"}
+          </div>
+        )}
+        {!visible.error && visible.loaded && !visible.loading && !rows.length && (!searching || queryReady) && (
+          <p className="text-muted p-3">
+            {searching
+              ? "No eligible staff match this name."
+              : chatQuery.trim()
+                ? "No loaded conversations match this name."
+                : "No conversations yet. Select Staff to find a colleague."}
+          </p>
+        )}
+        <ul className="list-unstyled mb-0">
+          {rows.map((row) => {
+            const person = searching ? row : otherParticipant(row, userId);
+            const name = person?.fullName || "Staff member";
+            return (
+              <li key={searching ? row.userId : row.id}>
+                <button
+                  type="button"
+                  className={`messaging-conversation ${!searching && row.id === selectedId ? "is-selected" : ""}`}
+                  aria-current={!searching && row.id === selectedId ? "true" : undefined}
+                  disabled={Boolean(starting)}
+                  onClick={() => (searching ? onStart(row) : onSelect(row))}
+                >
+                  <MessagingAvatar name={name} />
+                  <span className="messaging-conversation-label">
+                    <span className="d-block messaging-person-name text-break">{name}</span>
+                    {searching ? (
+                      <span className="small text-muted">
+                        {starting === row.userId ? "Opening conversation…" : "Start or open conversation"}
+                      </span>
+                    ) : (
+                      <time
+                        className="messaging-last-activity small text-muted"
+                        dateTime={row.lastActivityAt}
+                        title={`Last activity: ${formatDateTimeFunc(row.lastActivityAt)}`}
+                      >
+                        {formatDateTimeFunc(row.lastActivityAt, "DD MMM")}
+                      </time>
+                    )}
+                    {person?.availability === "UNAVAILABLE" && (
+                      <span className="badge bg-warning-subtle text-warning mt-1">Unavailable</span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {visible.hasMore && !visible.error && (
+          <div className="p-3 text-center">
+            <Button color="outline-primary" size="sm" disabled={visible.loading || Boolean(starting)} onClick={visible.loadMore}>
+              {visible.loading ? "Loading…" : searching ? "More staff" : "More conversations"}
+            </Button>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}
