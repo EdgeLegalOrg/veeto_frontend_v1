@@ -1,25 +1,58 @@
-import React, { useLayoutEffect, useRef } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Spinner } from "reactstrap";
 import { formatDateTimeFunc } from "../../utils/utilFunc";
 import { otherParticipant } from "./api";
 import { MessagingAvatar, MessagingNotice } from "./ConversationSidebar";
+import MessageComposer from "./MessageComposer";
+import { mergeMessages } from "./messageState";
 import useMessageHistory from "./useMessageHistory";
 
-/** Mounted with a conversation key so a delayed response cannot populate another conversation. */
-export default function ConversationThread({ id, userId, onBack }) {
-  const history = useMessageHistory(id);
+const EMPTY = [];
+
+/** Conversation-scoped HTTP history merges with workspace-owned events and pending sends. */
+export default function ConversationThread({ id, userId, onBack, socket, draft, onDraftChange, onDenied }) {
+  const history = useMessageHistory(id, { epoch: socket.epoch, onConfirmed: socket.confirm, onDenied });
+  const live = socket.live[id] || EMPTY;
+  const messages = useMemo(
+    () => (history.conversation ? mergeMessages(history.messages, live) : []),
+    [history.conversation, history.messages, live],
+  );
+  const pending = useMemo(() => socket.pending.filter((row) => String(row.conversationId) === String(id)), [socket.pending, id]);
+  const rows = useMemo(() => (history.conversation ? [...messages, ...pending] : []), [history.conversation, messages, pending]);
   const viewport = useRef(null);
   const scrollAction = useRef({ type: "bottom" });
+  const nearBottom = useRef(true);
+  const tail = useRef(null);
+  const [newMessages, setNewMessages] = useState(false);
   const other = otherParticipant(history.conversation, userId);
   const name = other?.fullName || "Conversation";
+  const available = Boolean(history.conversation) && other?.availability !== "UNAVAILABLE";
+
+  useLayoutEffect(() => {
+    const node = viewport.current,
+      action = scrollAction.current;
+    if (!node || !history.loaded || (action?.type === "older" && history.loadingOlder)) return;
+    const last = rows[rows.length - 1];
+    const nextTail = last?.id ?? last?.clientRequestId;
+    if (action) {
+      node.scrollTop = action.type === "older" ? action.top + node.scrollHeight - action.height : node.scrollHeight;
+      scrollAction.current = null;
+    } else if (nearBottom.current) node.scrollTop = node.scrollHeight;
+    else if (tail.current != null && nextTail !== tail.current) setNewMessages(true);
+    tail.current = nextTail;
+    nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100;
+    if (nearBottom.current) setNewMessages(false);
+  }, [rows, history.loaded, history.loadingOlder]);
 
   useLayoutEffect(() => {
     const node = viewport.current;
-    const action = scrollAction.current;
-    if (!node || !action || !history.loaded) return;
-    node.scrollTop = action.type === "older" ? action.top + node.scrollHeight - action.height : node.scrollHeight;
-    scrollAction.current = null;
-  }, [history.messages, history.loaded]);
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (nearBottom.current) node.scrollTop = node.scrollHeight;
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   const refresh = async () => {
     scrollAction.current = { type: "bottom" };
@@ -27,9 +60,13 @@ export default function ConversationThread({ id, userId, onBack }) {
   };
   const loadOlder = async () => {
     const node = viewport.current;
-    // Capture before the request and compensate for prepended rows after React lays them out.
     scrollAction.current = { type: "older", height: node.scrollHeight, top: node.scrollTop };
     if (!(await history.loadOlder())) scrollAction.current = null;
+  };
+  const send = (text) => {
+    if (!available) return false;
+    scrollAction.current = { type: "bottom" };
+    return socket.send(id, text);
   };
 
   return (
@@ -60,6 +97,11 @@ export default function ConversationThread({ id, userId, onBack }) {
         </div>
       )}
       {history.error && <MessagingNotice retry={history.loading ? undefined : refresh}>{history.error}</MessagingNotice>}
+      {history.loading && history.loaded && (
+        <div className="small text-muted px-3 py-1" role="status">
+          Updating message history…
+        </div>
+      )}
       <div
         className="messaging-history"
         ref={viewport}
@@ -67,6 +109,11 @@ export default function ConversationThread({ id, userId, onBack }) {
         role="region"
         aria-label="Conversation messages"
         aria-busy={history.loading || history.loadingOlder}
+        onScroll={() => {
+          const node = viewport.current;
+          nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100;
+          if (nearBottom.current) setNewMessages(false);
+        }}
       >
         {history.loading && !history.loaded && (
           <div className="p-4 text-center" role="status">
@@ -82,23 +129,24 @@ export default function ConversationThread({ id, userId, onBack }) {
           </div>
         )}
         {history.olderError && <MessagingNotice retry={history.loadingOlder ? undefined : loadOlder}>{history.olderError}</MessagingNotice>}
-        {history.loaded && !history.error && !history.messages.length && (
+        {history.loaded && !history.error && !rows.length && (
           <div className="messaging-empty">
             <i className="ri-chat-1-line display-5 text-muted" aria-hidden="true" />
             <h5 className="mt-3">No messages yet</h5>
-            <p className="text-muted">This conversation is ready for messages.</p>
+            <p className="text-muted">Send a message to start the conversation.</p>
           </div>
         )}
         <ol className="list-unstyled mb-0">
-          {history.messages.map((message, index) => {
+          {rows.map((message, index) => {
             const mine = String(message.senderUserId) === String(userId);
             const sender = history.conversation?.participants?.find((person) => String(person.userId) === String(message.senderUserId));
             const senderName = mine ? "You" : sender?.fullName || "Staff member";
             const day = formatDateTimeFunc(message.createdAt, "DD MMM YYYY");
-            const previous = history.messages[index - 1];
+            const previous = rows[index - 1];
             const showDay = !previous || formatDateTimeFunc(previous.createdAt, "DD MMM YYYY") !== day;
+            const status = message.status || "sent";
             return (
-              <React.Fragment key={message.id}>
+              <React.Fragment key={message.id ?? message.clientRequestId}>
                 {showDay && (
                   <li className="messaging-day">
                     <span>{day}</span>
@@ -107,18 +155,44 @@ export default function ConversationThread({ id, userId, onBack }) {
                 <li className={`messaging-message ${mine ? "is-own" : ""}`}>
                   {!mine && <MessagingAvatar name={senderName} />}
                   <div className="messaging-message-content">
-                    <div className="messaging-bubble">
+                    <div className={`messaging-bubble ${status === "failed" ? "messaging-send-failed" : ""}`}>
                       <span className="visually-hidden">{senderName}: </span>
-                      {/* React escapes text; never use HTML injection for staff message content. */}
+                      {/* React escapes plain text, including optimistic messages and private error descriptions. */}
                       <div className="messaging-text">{message.text}</div>
                     </div>
-                    <time
-                      className="messaging-message-time text-muted"
-                      dateTime={message.createdAt}
-                      title={formatDateTimeFunc(message.createdAt)}
-                    >
-                      {formatDateTimeFunc(message.createdAt, "hh:mm a")}
-                    </time>
+                    <div className="messaging-message-meta">
+                      <time
+                        className="messaging-message-time text-muted"
+                        dateTime={message.createdAt}
+                        title={formatDateTimeFunc(message.createdAt)}
+                      >
+                        {formatDateTimeFunc(message.createdAt, "hh:mm a")}
+                      </time>
+                      {mine && (
+                        <span className={`small messaging-send-status ${status === "failed" ? "text-danger" : "text-muted"}`}>
+                          {{ pending: "Pending", unconfirmed: "Unconfirmed", failed: "Failed", sent: "Sent" }[status]}
+                        </span>
+                      )}
+                    </div>
+                    {message.error && (
+                      <div
+                        className={`small messaging-send-error ${status === "failed" ? "text-danger" : "text-warning-emphasis"}`}
+                        role="status"
+                      >
+                        {message.error}
+                      </div>
+                    )}
+                    {message.status && status !== "pending" && (
+                      <Button
+                        color="link"
+                        size="sm"
+                        className="p-0 mt-1"
+                        disabled={!available || socket.status !== "connected"}
+                        onClick={() => socket.retry(message.clientRequestId)}
+                      >
+                        Retry message
+                      </Button>
+                    )}
                   </div>
                 </li>
               </React.Fragment>
@@ -126,10 +200,22 @@ export default function ConversationThread({ id, userId, onBack }) {
           })}
         </ol>
       </div>
-      <footer className="messaging-footer border-top text-muted small">
-        <i className="ri-chat-1-line" aria-hidden="true" />
-        Message sending will be available soon. Use Refresh to check for new messages.
-      </footer>
+      {newMessages && (
+        <div className="messaging-new-messages">
+          <Button
+            color="primary"
+            size="sm"
+            onClick={() => {
+              viewport.current.scrollTop = viewport.current.scrollHeight;
+              nearBottom.current = true;
+              setNewMessages(false);
+            }}
+          >
+            Jump to latest messages
+          </Button>
+        </div>
+      )}
+      <MessageComposer value={draft} onChange={onDraftChange} onSend={send} disabled={!available} canSend={socket.status === "connected"} />
     </section>
   );
 }

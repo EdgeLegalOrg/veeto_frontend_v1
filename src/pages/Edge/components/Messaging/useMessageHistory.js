@@ -1,43 +1,68 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getConversation, getHistory, messagingError, messagingStatus } from "./api";
+import { mergeMessages } from "./messageState";
 
-/** One mounted instance per conversation: no history or cursor is shared between conversations. */
-export default function useMessageHistory(id) {
-  const [state, setState] = useState({
-    conversation: null,
-    messages: [],
-    hasMore: false,
-    cursor: null,
-    loading: true,
-    loadingOlder: false,
-    loaded: false,
-    error: "",
-    olderError: "",
-  });
+const initial = () => ({
+  conversation: null,
+  messages: [],
+  hasMore: false,
+  cursor: null,
+  loading: true,
+  loadingOlder: false,
+  loaded: false,
+  error: "",
+  olderError: "",
+});
+
+/** Keep an HTTP high-water mark independently of live events so reconnect cannot skip a history gap. */
+export default function useMessageHistory(id, { epoch, onConfirmed, onDenied }) {
+  const [state, setState] = useState(initial);
+  const current = useRef(state);
+  const callbacks = useRef({ onConfirmed, onDenied });
+  callbacks.current = { onConfirmed, onDenied };
   const request = useRef({ generation: 0, controller: null, busy: false });
+  const change = useCallback((fn) => {
+    current.current = fn(current.current);
+    setState(current.current);
+  }, []);
 
   const load = useCallback(
     async (cursor = null) => {
-      if (request.current.busy) return false;
       const older = cursor != null;
+      if (older && request.current.busy) return false;
+      request.current.controller?.abort();
       const generation = ++request.current.generation;
       const controller = new AbortController();
       request.current.controller = controller;
       request.current.busy = true;
-      setState((current) => ({ ...current, loading: !older, loadingOlder: older, error: "", olderError: "" }));
+      const before = current.current;
+      const anchor = before.messages.length ? before.messages[before.messages.length - 1].sequence : 0;
+      change((value) => ({ ...value, loading: !older, loadingOlder: older, error: "", olderError: "" }));
       try {
-        // Refresh participant eligibility as well as content; availability is not online presence.
-        const [details, history] = await Promise.all([getConversation(id, controller.signal), getHistory(id, cursor, controller.signal)]);
+        const [details, first] = await Promise.all([getConversation(id, controller.signal), getHistory(id, cursor, controller.signal)]);
+        let page = first.data;
+        let incoming = mergeMessages([], page.messages);
+        // Latest 50 alone is insufficient after a long disconnect. Follow exclusive cursors
+        // until reaching the last HTTP-confirmed sequence (or exhausting an initially empty thread).
+        while (!older && before.loaded && page.hasMore && incoming.length && incoming[0].sequence > anchor) {
+          const next = page.nextBeforeSequence;
+          if (!Number.isSafeInteger(next) || next <= 0 || next >= incoming[0].sequence + 1)
+            throw new Error("Message history could not be recovered. Please retry.");
+          const body = await getHistory(id, next, controller.signal);
+          const added = mergeMessages([], body.data.messages);
+          if (!added.length || added[added.length - 1].sequence >= next)
+            throw new Error("Message history could not be recovered. Please retry.");
+          incoming = mergeMessages(incoming, added);
+          page = body.data;
+        }
         if (generation !== request.current.generation || controller.signal.aborted) return false;
-        setState((current) => {
-          const previous = older ? current.messages : [];
-          const seen = new Set(previous.map((message) => String(message.id)));
-          const incoming = [...history.data.messages].reverse().filter((message) => !seen.has(String(message.id)));
+        change((value) => {
+          const preserveCursor = !older && value.messages.length && incoming.length && value.messages[0].sequence < incoming[0].sequence;
           return {
             conversation: details.data,
-            messages: [...incoming, ...previous],
-            hasMore: history.data.hasMore,
-            cursor: history.data.nextBeforeSequence,
+            messages: mergeMessages(value.messages, incoming),
+            hasMore: preserveCursor ? value.hasMore : page.hasMore,
+            cursor: preserveCursor ? value.cursor : page.nextBeforeSequence,
             loading: false,
             loadingOlder: false,
             loaded: true,
@@ -45,12 +70,14 @@ export default function useMessageHistory(id) {
             olderError: "",
           };
         });
+        callbacks.current.onConfirmed(incoming);
         return true;
       } catch (error) {
         if (generation !== request.current.generation || controller.signal.aborted) return false;
-        const denied = [401, 403, 404].includes(messagingStatus(error));
-        setState((current) => ({
-          ...current,
+        const status = messagingStatus(error);
+        const denied = [401, 403, 404].includes(status);
+        change((value) => ({
+          ...value,
           ...(denied ? { conversation: null, messages: [], hasMore: false, cursor: null } : {}),
           loading: false,
           loadingOlder: false,
@@ -58,12 +85,13 @@ export default function useMessageHistory(id) {
           error: !older || denied ? messagingError(error) : "",
           olderError: older && !denied ? messagingError(error) : "",
         }));
+        if (denied) callbacks.current.onDenied(id, status);
         return false;
       } finally {
         if (generation === request.current.generation) request.current.busy = false;
       }
     },
-    [id],
+    [id, change],
   );
 
   useEffect(() => {
@@ -73,14 +101,14 @@ export default function useMessageHistory(id) {
       request.current.generation += 1;
       request.current.busy = false;
     };
-  }, [load]);
+  }, [load, epoch]);
 
   return {
     ...state,
     refresh: useCallback(() => load(), [load]),
     loadOlder: useCallback(
-      () => (state.hasMore && state.cursor != null ? load(state.cursor) : Promise.resolve(false)),
-      [load, state.hasMore, state.cursor],
+      () => (current.current.hasMore && current.current.cursor != null ? load(current.current.cursor) : Promise.resolve(false)),
+      [load],
     ),
   };
 }

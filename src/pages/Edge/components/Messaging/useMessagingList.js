@@ -63,6 +63,22 @@ export default function useMessagingList(fetchPage, { enabled = true, delay = 0 
 
   return {
     ...state,
+    upsert: useCallback(
+      (row) =>
+        setState((value) => ({
+          ...value,
+          rows: [row, ...value.rows.filter((existing) => String(existing.id) !== String(row.id))],
+          loaded: true,
+          total: value.rows.some((existing) => String(existing.id) === String(row.id)) ? value.total : value.total + 1,
+        })),
+      [],
+    ),
+    clear: useCallback(() => {
+      request.current.controller?.abort();
+      request.current.generation += 1;
+      request.current.busy = false;
+      setState(emptyList());
+    }, []),
     refresh: useCallback(() => load(), [load]),
     loadMore: useCallback(() => load(state.nextPage, true), [load, state.nextPage]),
     retry: useCallback(() => load(lastAttempt.current.page, lastAttempt.current.append), [load]),

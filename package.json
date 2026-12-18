@@ -19,6 +19,7 @@
     "@mui/styles": "^6.5.0",
     "@reduxjs/toolkit": "^2.9.1",
     "@simonwep/pickr": "^1.9.1",
+    "@stomp/stompjs": "7.5.0",
     "@vtaits/react-color-picker": "^2.0.0",
     "ajv": "^8.17.1",
     "ajv-keywords": "^5.1.0",

@@ -2,7 +2,7 @@
 .veeto-messages .messaging-layout {
   display: grid;
   grid-template-columns: minmax(270px, 300px) minmax(0, 1fr);
-  height: calc(100dvh - 215px);
+  height: calc(100dvh - 245px);
   min-height: 480px;
   background: var(--vz-secondary-bg, #fff);
   border: 1px solid var(--vz-border-color, #e9ebec);
@@ -280,23 +280,13 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.veeto-messages .messaging-footer {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 72px;
-  padding: 1rem 1.5rem;
-}
-.veeto-messages .messaging-footer > i {
-  font-size: 1.25rem;
-}
 .veeto-messages .messaging-back {
   display: none;
 }
 @media (max-width: 767.98px) {
   .veeto-messages .messaging-layout {
     grid-template-columns: minmax(0, 1fr);
-    height: calc(100dvh - 190px);
+    height: calc(100dvh - 220px);
     min-height: 420px;
   }
   .veeto-messages .messaging-sidebar {
@@ -335,7 +325,70 @@
   .veeto-messages .messaging-bubble {
     padding: 0.65rem 0.85rem;
   }
-  .veeto-messages .messaging-footer {
-    padding: 1rem;
+}
+
+/* Connection state describes this screen's transport, not the colleague's online/read status. */
+.veeto-messages .messaging-connection {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--vz-secondary-color, #878a99);
+}
+.veeto-messages .messaging-connection-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vz-warning, #f7b84b);
+  flex-shrink: 0;
+}
+.veeto-messages .messaging-connection-connected .messaging-connection-dot {
+  background: var(--vz-success, #0ab39c);
+}
+.veeto-messages .messaging-preview {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.veeto-messages .messaging-composer {
+  padding: 1rem 1.5rem;
+  background: var(--vz-secondary-bg, #fff);
+}
+.veeto-messages .messaging-composer textarea {
+  resize: vertical;
+  max-height: 160px;
+  min-height: 62px;
+}
+.veeto-messages .messaging-composer button {
+  min-height: 42px;
+  min-width: 44px;
+}
+.veeto-messages .messaging-message-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+.veeto-messages .messaging-send-status {
+  font-size: 0.7rem;
+}
+.veeto-messages .messaging-send-error {
+  margin-top: 0.25rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.veeto-messages .messaging-send-failed {
+  outline: 1px solid var(--vz-danger, #f06548);
+}
+.veeto-messages .messaging-new-messages {
+  text-align: center;
+  padding: 0.35rem;
+  background: var(--vz-secondary-bg, #fff);
+}
+@media (max-width: 767.98px) {
+  .veeto-messages .messaging-composer {
+    padding: 0.75rem;
   }
 }

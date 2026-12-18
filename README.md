@@ -4,7 +4,7 @@ This project was bootstrapped with [Create React App](https://github.com/faceboo
 
 ## Internal messaging
 
-See [Internal messaging — basic screen](docs/messaging.md) for the Messages sidebar entry, staff search, conversation/history browsing, manual refresh and acceptance checks. Message sending and live delivery are separate deliveries.
+See [Internal messaging](docs/messaging.md) for staff search, conversations, text sending, live updates, pending/sent/failed states, safe retries, reconnect/history recovery and acceptance checks.
 
 ## Available Scripts
 

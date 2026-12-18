@@ -1,61 +1,85 @@
-# Internal messaging — basic screen (Part 4A)
+# Internal messaging — browsing, composer and live updates (Parts 4A–4B)
 
-Open **Messages** from the main sidebar, or navigate to `/messages`. This screen uses the authenticated company and selected office. A new conversation is private to its two participants; administrator status does not grant access to other conversations.
+Open **Messages** from the main sidebar, or navigate to `/messages`. Conversations are private to two eligible staff members in one company/site. Administrator status does not grant access to other people's conversations.
 
-## Available behaviour
+## Browsing and composing
 
-- Browse conversations in the backend's latest-activity order. **More conversations** appends another page. Duplicate rows caused by activity moving a conversation between pages are suppressed; **Refresh** reloads the first page.
-- The reference-style sidebar has **Chats** and **Staff** tabs, a new-conversation **+** button and search above the tabs. In Chats, search filters only loaded conversation names; the hint makes that scope explicit. **More conversations** can load further matches.
-- Choose **Staff** (or **+**) and enter at least two trimmed characters of a name. Searches wait 300 ms after typing and show only eligible staff from the selected office. **More staff** loads another page. Availability is eligibility, not online presence.
-- Select a colleague to start or reopen the existing conversation. The create request is guarded against repeated clicks; there is no separate conversation per subject.
-- Open a conversation to retrieve current participant details and its latest 50 messages. Messages display oldest to newest within the loaded window, initially scrolled to the bottom. Incoming messages use initials avatars; the caller's messages align to the right with Velzon's success-colour tint. Sender labels remain available to assistive technology. Times sit below the bubbles and office-local date separators distinguish days. The bundled chat pattern is reused without modifying the image.
-- **Load older messages** uses the server's exclusive sequence cursor. Older messages are prepended without changing the visible scroll position. The history API returns one lookahead record internally, rather than a total message count.
-- **Refresh** in the history pane reloads the latest 50-message window and scrolls to the newest message. Previously loaded older pages are replaced. This is manual HTTP refresh, with no polling or background live-delivery connection.
-- An unavailable colleague retains readable history with a warning. Access-denied history refreshes clear previously displayed private content. Loading, empty, initial-error, older-page-error and retry states are explicit.
-- On narrow screens, the conversation list and history occupy separate views; **Back to conversations** returns to the list. The main application sidebar/layout remain unchanged.
+- **Chats** shows conversations ordered by latest activity. Search filters loaded names; **More conversations** loads additional pages. Incoming events update loaded previews/order and fetch metadata for previously unloaded conversations. Reconnecting refreshes the conversation list; manual list Refresh also reloads its first page.
+- **Staff** (or **+**) searches eligible staff after two trimmed characters with a 300 ms debounce. Selecting a colleague creates or reopens the existing one-to-one conversation. Availability means eligibility, not online presence.
+- Opening a conversation loads its current participants and latest 50 saved messages. **Load older messages** uses the exclusive sequence cursor and preserves the reading position. History Refresh updates/fills the latest interval while retaining previously loaded history.
+- The composer accepts 1–10,000 UTF-16 code units, preserving whitespace/newlines; whitespace-only input is blocked. **Enter** sends, **Shift+Enter** adds a line, and IME composition does not submit. Repeated immediate submit events are guarded. Message text is rendered as React text, never HTML.
+- Drafts and pending sends belong to the workspace, so switching conversations or using mobile Back does not discard them. Users can continue drafting during a network interruption, but new sends are disabled until connected. An unavailable participant keeps readable history with sending disabled.
+- The desktop conversation list remains beside the thread. On mobile only one pane is shown, with Back to conversations. Incoming messages scroll to the bottom when the user is already near it. When reading older content, the view stays in place and offers **Jump to latest messages**. Loading older history keeps its scroll anchor; resizing near the bottom keeps the newest content visible.
 
-## Scope boundaries
+## Connection and delivery states
 
-Message sending is not enabled. There is no composer, send endpoint, group-chat action, attachment action, online indicator, read receipt, unread badge or notification in this delivery. The footer explains that sending will be available later. Staff can create/open conversations and read history already saved by the Part 3 service; an empty conversation remains empty until sending is connected.
+The connection indicator describes this screen's transport, not the other participant's online status:
+
+| State | Behaviour |
+| --- | --- |
+| Connecting | Establish STOMP authentication and subscribe before enabling sends |
+| Connected | Send text and receive private acknowledgements, errors and live events |
+| Reconnecting | Retry transport with exponential backoff from 1 second to a 30-second cap; retain drafts and unconfirmed sends |
+| Blocked | Stop automatic reconnect, clear private messaging state and show a session/admin message with an explicit connection retry |
+
+Each outgoing message has its own state:
+
+| State | Meaning |
+| --- | --- |
+| Pending | Submitted; waiting for a saved-message confirmation |
+| Sent | Confirmed saved by an ACK, own live event or history result; it does **not** mean received/read |
+| Unconfirmed | Acknowledgement timed out after 15 seconds, transport disconnected, or the server could not confirm the outcome; the message might already be saved |
+| Failed | A definite operation rejection, such as an unavailable conversation/recipient or conflicting request identity |
+
+**Retry message** resubmits the same UUID and unchanged text. Reconnect automatically retries pending/unconfirmed messages across conversations after restoring subscriptions; definite failures require an explicit retry. A new message, including text edited in the composer, receives a new UUID. ACKs and creation events may both arrive, or arrive out of order: records are deduplicated by saved message ID, optimistic entries are matched by conversation/sender/request UUID/text, and saved rows are ordered by conversation sequence.
+
+All drafts, message windows, previews, outbox entries and retry timers are in memory only. Leaving/reloading the messaging page discards local drafts and unconfirmed-send identities. Committed messages remain available through history. No private chat content or bearer token is added to browser storage. The existing login cookie/profile storage supplies authentication and reset boundaries.
+
+## Reconnect and history recovery
+
+The screen uses one native WebSocket at the configured REST backend's `/api/messaging/ws` path. HTTP(S) becomes WS(S); an HTTPS page refuses an insecure backend configuration. Credentials are passed only in STOMP CONNECT (`Authorization` and validated `siteId`), never in the URL. Subscribe to `/user/queue/messaging.events`, `.acks` and `.errors` before sending to `/app/messaging/conversations/{id}/messages`. Frame/raw STOMP logging is disabled.
+
+On reconnect, the selected thread refreshes participant eligibility and fetches the latest history window. If it was already loaded, it follows older-history cursors until reaching the last **HTTP-confirmed** sequence, or exhausting a previously empty conversation. Live events do not advance this anchor, which would risk hiding a missed interval. Recovery then merges the fetched pages with existing history and concurrently received events. Fetching just the latest 50 messages would miss a larger gap. A failed recovery remains visible and can be retried; delayed/aborted responses cannot populate another conversation.
+
+A normal network/heartbeat failure reconnects automatically. A protocol ERROR, policy close, expired token or access denial stops automatic reconnect; the server's generic protocol error does not distinguish every cause, so the UI offers an explicit retry for a valid session. A successful retry reloads lists and history. Account/site changes and logout disconnect the previous socket and reset the workspace. Existing `siteChanged`/storage/focus events are used, with a one-second **local** cookie/expiry check because cookies have no change event; this sends no periodic backend request. Backend idle revocation checks remain the separate Part 5 mechanism.
+
+HTTP 401/403 history denials clear the workspace and stop its connection. A conversation-specific 404 clears its displayed content and pending entries. No frontend-only state can override backend participant/site checks.
+
+Live delivery is best effort. Offline events are not durable, and no read receipts, unread counts, typing indicators, attachments or messaging notifications are included in 4B.
 
 ## Implementation
 
-The feature lives in `src/pages/Edge/components/Messaging`, separate from the Velzon demo Redux chat scaffolding:
+The feature stays under `src/pages/Edge/components/Messaging`, separate from demo chat Redux state:
 
 | File | Responsibility |
 | --- | --- |
-| `MessagesPage.js` | Authenticated screen, selected conversation, conversation creation and user/office reset boundary |
-| `ConversationSidebar.js` | Conversation and recipient lists, search input and loading/error states |
-| `ConversationThread.js` | Current participant details, escaped message text, timestamps and scroll positioning |
-| `useMessagingList.js` | Serial list pagination, search debounce, abort/generation guards, refresh and retry |
-| `useMessageHistory.js` | Conversation-scoped history/cursors, eligibility refresh and stale-response protection |
-| `api.js` | Calls through the existing authenticated `API` instance and checks unsuccessful response envelopes |
-| `messaging.css` | Responsive conversation-list/history layout, scoped to `.veeto-messages` |
+| `MessagesPage.js` | Scope reset, workspace drafts, conversation selection and live list metadata/order |
+| `ConversationSidebar.js` | Chats/Staff search, pages, names, previews and availability |
+| `ConversationThread.js` | Merge history/live/outbox rows, escaped content, send states and scroll behaviour |
+| `MessageComposer.js` | Text input, length checks, keyboard/IME handling and duplicate-submit guard |
+| `messagingSocket.js` | STOMP.js configuration, secure URL construction, subscriptions, heartbeats and reconnect policy |
+| `useMessagingSocket.js` | Workspace socket/outbox, acknowledgement timers, private errors, safe replay and cleanup |
+| `messageState.js` | Saved-message normalisation/deduplication/order and optimistic-message matching |
+| `useMessageHistory.js` | HTTP history, cursor pages, reconnect gap recovery, denial and abort/generation guards |
+| `useMessagingList.js` | List pagination, debounce, refresh/retry, metadata upsert and private clearing |
+| `api.js` | Existing authenticated Axios calls and unsuccessful-envelope handling |
+| `messaging.css` | Feature-scoped responsive layout and send/connection states |
 
-Requests are aborted and invalidated when their query changes, their conversation unmounts or the screen's account/office scope changes. Conversation and message data stay in component memory, never in local/session storage or a shared Redux cache. Existing stored profile information and the user-ID cookie are read only for presentation/reset boundaries; backend authentication remains authoritative. Message text is rendered as React text, with preserved whitespace and line breaks, rather than injected HTML.
+Dependency: `@stomp/stompjs` 7.5.0, pinned in package.json and package-lock.json. No SockJS or HTTP send fallback is added. No new environment setting is required: reuse `REACT_APP_API_BASE_URL`. Backend Parts 1–3 and 5–6 must be deployed with their existing conversation/message migrations. Reverse proxies must support WebSocket upgrades and the frontend origin must be allowed by the backend. The current broker remains single-instance; 4B does not introduce cross-instance delivery.
 
-## Backend dependencies
+## Verification and manual acceptance
 
-Requires messaging Parts 1–3 and their database migrations:
+A production build passes, with the pre-existing Autoprefixer `color-adjust` warning. Temporary headless Chrome checks use the real components and STOMP.js client with synthetic local HTTP/WebSocket fixtures; no database, real account or external service is used. They cover connection/subscriptions, composer/ACK/event merging, escaped content, keyboard/IME handling, failed retries, acknowledgement timeout, reconnect replay across threads, recovery across a 130-message gap, live duplicates/order, stale responses, scope/access cleanup and desktop/mobile layout. Temporary fixtures are not shipped as application endpoints or repository test files.
 
-- `GET /api/messaging/recipients`
-- `POST /api/messaging/conversations`
-- `GET /api/messaging/conversations`
-- `GET /api/messaging/conversations/{id}`
-- `GET /api/messaging/conversations/{id}/messages`
+For acceptance with the deployed backend:
 
-The API wrapper generates the standard `requestId` per request. It sends no company/site/sender values and has no message-submission method. Part 4A requires no new backend endpoint, migration, dependency or environment setting.
+1. Sign in as two eligible staff at the same site, open Messages and start/reopen their conversation. Check live replies in both browsers without refreshing.
+2. Send text, multiline content, markup-looking text and the length boundary. Confirm Pending becomes Sent once, and Sent does not imply read.
+3. Switch threads with a draft and with a pending send. Return and confirm the draft/result is retained while the page remains open.
+4. Disconnect the network while a send is awaiting confirmation. Reconnect and confirm one saved message and the same request identity on retry. Try an unavailable recipient and its explicit retry.
+5. Disconnect a loaded thread, add more than 50 messages from the other browser, then reconnect. Confirm the entire missed interval is recovered without duplicates.
+6. Read older messages while new ones arrive; verify the scroll position and jump action. Load older history, resize and check mobile Back/composer layout.
+7. Switch office, sign out, expire/revoke access and retry denied history. Confirm previous private content disappears and revoked sessions do not reconnect indefinitely.
+8. Check an offline recipient can later load saved messages. Drafts/unconfirmed-send identities are intentionally not retained after a full page reload.
 
-## Manual acceptance
-
-1. Open Messages; check initial loading, no-conversation state and failed-list Retry.
-2. Filter loaded Chats by name, then switch to Staff and search using one character, then two or more. Confirm no one-character staff request, debouncing, name-only results, no matches, more results and retry after failure. Confirm **+** opens and focuses staff search.
-3. Select a colleague and confirm the existing conversation reopens on repeated selection. Check a colleague who becomes unavailable before selection is rejected clearly.
-4. Open saved history, switch conversations quickly and verify delayed responses never appear in the newly selected conversation.
-5. Load older history, check the scroll anchor and retry a failed older page. Refresh and confirm the latest window replaces the older pages.
-6. Check plain text containing markup, long lines and line breaks; no markup executes. Confirm sender names/initials and office-local times.
-7. Verify unavailable-participant history, denied-access content clearing and recovery through Retry.
-8. Check mobile list/history navigation, keyboard controls, scrolling and long names/text without horizontal overflow.
-9. Change office or leave/reopen the screen; no previous selected conversation/history should remain in memory across the scope reset.
-
-See the [backend messaging specification](../../veeto_backend_v1/docs/site-messaging-and-attachments.md) for persistence, access rules and the later WebSocket delivery plan.
+See the [backend sending contract](../../veeto_backend_v1/docs/messaging-websocket.md) for persistence, routing, errors, retries and deployment requirements.

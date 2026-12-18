@@ -1,0 +1,54 @@
+import React, { useEffect, useRef } from "react";
+import { Button, Input } from "reactstrap";
+
+/** Drafts belong to the workspace; IME composition and Shift+Enter must never submit unexpectedly. */
+export default function MessageComposer({ value, onChange, onSend, disabled, canSend }) {
+  const submitted = useRef(false);
+  useEffect(() => {
+    submitted.current = false;
+  }, [value]);
+  const submit = (event) => {
+    event.preventDefault();
+    if (submitted.current || disabled || !canSend || !value.trim() || value.length > 10000) return;
+    submitted.current = true;
+    if (onSend(value)) onChange("");
+    else submitted.current = false;
+  };
+  return (
+    <form className="messaging-composer border-top" onSubmit={submit} aria-label="Send a message">
+      <div className="d-flex gap-2 align-items-end">
+        <div className="flex-grow-1">
+          <label className="visually-hidden" htmlFor="messaging-composer">
+            Message text
+          </label>
+          <Input
+            id="messaging-composer"
+            type="textarea"
+            rows={2}
+            maxLength={10000}
+            value={value}
+            placeholder="Type your message…"
+            disabled={disabled}
+            onChange={(event) => onChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !event.isComposing) submit(event);
+            }}
+            aria-describedby="messaging-composer-help"
+          />
+        </div>
+        <Button
+          color="primary"
+          type="submit"
+          disabled={disabled || !canSend || !value.trim() || value.length > 10000}
+          aria-label="Send message"
+        >
+          <i className="ri-send-plane-fill" aria-hidden="true" />
+        </Button>
+      </div>
+      <div id="messaging-composer-help" className="d-flex justify-content-between gap-2 small text-muted mt-1">
+        <span>Enter to send · Shift+Enter for a new line</span>
+        <span>{value.length.toLocaleString()} / 10,000</span>
+      </div>
+    </form>
+  );
+}

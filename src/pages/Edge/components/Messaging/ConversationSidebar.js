@@ -171,6 +171,7 @@ export default function ConversationSidebar({
                         {formatDateTimeFunc(row.lastActivityAt, "DD MMM")}
                       </time>
                     )}
+                    {!searching && row.messagePreview && <span className="messaging-preview small text-muted">{row.messagePreview}</span>}
                     {person?.availability === "UNAVAILABLE" && (
                       <span className="badge bg-warning-subtle text-warning mt-1">Unavailable</span>
                     )}
