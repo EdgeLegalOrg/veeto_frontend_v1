@@ -15,11 +15,11 @@ const initial = () => ({
 });
 
 /** Keep an HTTP high-water mark independently of live events so reconnect cannot skip a history gap. */
-export default function useMessageHistory(id, { epoch, onConfirmed, onDenied }) {
+export default function useMessageHistory(id, { epoch, onConfirmed, onDenied, onReadState }) {
   const [state, setState] = useState(initial);
   const current = useRef(state);
-  const callbacks = useRef({ onConfirmed, onDenied });
-  callbacks.current = { onConfirmed, onDenied };
+  const callbacks = useRef({ onConfirmed, onDenied, onReadState });
+  callbacks.current = { onConfirmed, onDenied, onReadState };
   const request = useRef({ generation: 0, controller: null, busy: false });
   const change = useCallback((fn) => {
     current.current = fn(current.current);
@@ -71,6 +71,7 @@ export default function useMessageHistory(id, { epoch, onConfirmed, onDenied }) 
           };
         });
         callbacks.current.onConfirmed(incoming);
+        callbacks.current.onReadState?.([details.data]);
         return true;
       } catch (error) {
         if (generation !== request.current.generation || controller.signal.aborted) return false;

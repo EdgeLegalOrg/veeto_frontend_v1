@@ -1,34 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Cookies from "js-cookie";
 import { Button, Container } from "reactstrap";
 import BreadCrumb from "../../../../Components/Common/BreadCrumb";
 import ConversationSidebar from "./ConversationSidebar";
 import ConversationThread from "./ConversationThread";
 import useMessagingList from "./useMessagingList";
-import useMessagingSocket from "./useMessagingSocket";
-import { validMessagingToken } from "./messagingSocket";
+import { useMessaging } from "./MessagingProvider";
 import { getConversation, listConversations, messagingError, searchRecipients, startConversation } from "./api";
 import "./messaging.css";
 
-const currentScope = () => {
-  let details;
-  try {
-    details = JSON.parse(localStorage.getItem("userDetails") || "{}");
-  } catch {
-    details = {};
-  }
-  const token = Cookies.get("userJWT");
-  return {
-    userId: Cookies.get("userId"),
-    siteId: details.siteId,
-    companyId: details.organizationId,
-    token,
-    valid: validMessagingToken(token, Cookies.get("userId")),
-  };
-};
-
-function MessagingWorkspace({ scope }) {
-  const { userId } = scope;
+function MessagingWorkspace({ messaging }) {
+  const {
+    scope: { userId },
+    socket,
+    drafts,
+    setDrafts,
+  } = messaging;
   const [tab, setTab] = useState("conversations");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(null);
@@ -36,14 +22,21 @@ function MessagingWorkspace({ scope }) {
   const [startError, setStartError] = useState("");
   const createRequest = useRef(null);
   const list = useMessagingList(listConversations);
-  const socket = useMessagingSocket(scope);
-  const [drafts, setDrafts] = useState({});
   const incomingRequests = useRef(new Map());
   const visibleList = useMemo(
     () => ({
       ...list,
       rows: list.rows
         .map((row) => {
+          const state = socket.readStates[row.id];
+          row = state
+            ? {
+                ...row,
+                lastReadSequence: state.lastReadSequence,
+                latestMessageSequence: state.latestMessageSequence,
+                unreadCount: state.unreadCount,
+              }
+            : row;
           const message = socket.latest[row.id];
           return message
             ? {
@@ -55,7 +48,7 @@ function MessagingWorkspace({ scope }) {
         })
         .sort((a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt) || b.id - a.id),
     }),
-    [list, socket.latest],
+    [list, socket.latest, socket.readStates],
   );
 
   useEffect(() => {
@@ -71,12 +64,13 @@ function MessagingWorkspace({ scope }) {
       setStartError("");
       incomingRequests.current.forEach((controller) => controller.abort());
     }
-  }, [socket.status, list.clear]);
+  }, [socket.status, list.clear, setDrafts]);
   useEffect(() => {
     if (socket.epoch && socket.status === "connected") list.refresh();
   }, [socket.epoch, socket.status, list.refresh]);
+  useEffect(() => socket.ingestConversations(list.rows), [list.rows, socket.ingestConversations]);
   useEffect(() => {
-    Object.keys(socket.latest).forEach((id) => {
+    [...new Set([...Object.keys(socket.latest), ...Object.keys(socket.readStates)])].forEach((id) => {
       if (list.rows.some((row) => String(row.id) === id) || incomingRequests.current.has(id)) return;
       const controller = new AbortController();
       incomingRequests.current.set(id, controller);
@@ -89,7 +83,7 @@ function MessagingWorkspace({ scope }) {
         })
         .finally(() => incomingRequests.current.delete(id));
     });
-  }, [socket.latest, list.rows, list.upsert]);
+  }, [socket.latest, socket.readStates, list.rows, list.upsert]);
   useEffect(() => () => incomingRequests.current.forEach((controller) => controller.abort()), []);
   const onDenied = useCallback(
     (id, status) => {
@@ -101,7 +95,7 @@ function MessagingWorkspace({ scope }) {
       });
       if (status === 401 || status === 403) socket.block();
     },
-    [socket.forgetConversation, socket.block],
+    [socket.forgetConversation, socket.block, setDrafts],
   );
   const search = query.trim();
   const fetchRecipients = useCallback((page, signal) => searchRecipients(search, page, signal), [search]);
@@ -156,7 +150,7 @@ function MessagingWorkspace({ scope }) {
           {
             connecting: "Connecting to messaging…",
             connected: "Connected · Sent means saved, not read",
-            reconnecting: "Connection interrupted. Reconnecting… Drafts are kept while this page stays open.",
+            reconnecting: "Connection interrupted. Reconnecting… Your drafts are kept while you stay signed in.",
           }[socket.status]
         }
       </div>
@@ -204,38 +198,21 @@ function MessagingWorkspace({ scope }) {
   );
 }
 
-/** Reset all private, in-memory lists when the authenticated user or selected office changes. */
+/** The page owns lists/history; the authenticated provider keeps its socket and drafts across navigation. */
 export default function MessagesPage() {
-  const [scope, setScope] = useState(currentScope);
+  const messaging = useMessaging();
   useEffect(() => {
     document.title = "Messages | Veeto";
-    const updateScope = () =>
-      setScope((previous) => {
-        const next = currentScope();
-        return ["userId", "companyId", "siteId", "token", "valid"].every((field) => previous[field] === next[field]) ? previous : next;
-      });
-    window.addEventListener("siteChanged", updateScope);
-    window.addEventListener("storage", updateScope);
-    window.addEventListener("focus", updateScope);
-    // Cookies have no change event. This local check makes no backend request and removes
-    // private socket state when another tab logs out or switches the shared account/site.
-    const timer = setInterval(updateScope, 1000);
-    return () => {
-      window.removeEventListener("siteChanged", updateScope);
-      window.removeEventListener("storage", updateScope);
-      window.removeEventListener("focus", updateScope);
-      clearInterval(timer);
-    };
   }, []);
   return (
     <div className="page-content veeto-messages">
       <Container fluid>
         <BreadCrumb title="Messages" pageTitle="Messages" />
-        {scope.valid && scope.userId && scope.siteId ? (
-          <MessagingWorkspace key={`${scope.userId}:${scope.companyId}:${scope.siteId}`} scope={scope} />
+        {messaging ? (
+          <MessagingWorkspace messaging={messaging} />
         ) : (
           <div className="alert alert-warning" role="alert">
-            Your session is no longer available. Please sign in again.
+            Your session or office is not yet available. Please sign in again if this persists.
           </div>
         )}
       </Container>

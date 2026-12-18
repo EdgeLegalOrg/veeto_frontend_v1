@@ -1,4 +1,4 @@
-# Internal messaging — browsing, composer and live updates (Parts 4A–4B)
+# Internal messaging — browsing, composer and live updates (Parts 4A–4B, 7–8)
 
 Open **Messages** from the main sidebar, or navigate to `/messages`. Conversations are private to two eligible staff members in one company/site. Administrator status does not grant access to other people's conversations.
 
@@ -8,7 +8,7 @@ Open **Messages** from the main sidebar, or navigate to `/messages`. Conversatio
 - **Staff** (or **+**) searches eligible staff after two trimmed characters with a 300 ms debounce. Selecting a colleague creates or reopens the existing one-to-one conversation. Availability means eligibility, not online presence.
 - Opening a conversation loads its current participants and latest 50 saved messages. **Load older messages** uses the exclusive sequence cursor and preserves the reading position. History Refresh updates/fills the latest interval while retaining previously loaded history.
 - The composer accepts 1–10,000 UTF-16 code units, preserving whitespace/newlines; whitespace-only input is blocked. **Enter** sends, **Shift+Enter** adds a line, and IME composition does not submit. Repeated immediate submit events are guarded. Message text is rendered as React text, never HTML.
-- Drafts and pending sends belong to the workspace, so switching conversations or using mobile Back does not discard them. Users can continue drafting during a network interruption, but new sends are disabled until connected. An unavailable participant keeps readable history with sending disabled.
+- Drafts and pending sends belong to the authenticated messaging provider, so switching conversations, using mobile Back, or navigating to other authenticated pages does not discard them. Users can continue drafting during a network interruption, but new sends are disabled until connected. An unavailable participant keeps readable history with sending disabled.
 - The desktop conversation list remains beside the thread. On mobile only one pane is shown, with Back to conversations. Incoming messages scroll to the bottom when the user is already near it. When reading older content, the view stays in place and offers **Jump to latest messages**. Loading older history keeps its scroll anchor; resizing near the bottom keeps the newest content visible.
 
 ## Connection and delivery states
@@ -19,33 +19,34 @@ The connection indicator describes this screen's transport, not the other partic
 | --- | --- |
 | Connecting | Establish STOMP authentication and subscribe before enabling sends |
 | Connected | Send text and receive private acknowledgements, errors and live events |
-| Reconnecting | Retry transport with exponential backoff from 1 second to a 30-second cap; retain drafts and unconfirmed sends |
+| Reconnecting | Retry transport with exponential backoff from 1 second to a 30-second cap; retain drafts and failed-send identities |
 | Blocked | Stop automatic reconnect, clear private messaging state and show a session/admin message with an explicit connection retry |
 
 Each outgoing message has its own state:
 
 | State | Meaning |
 | --- | --- |
-| Pending | Submitted; waiting for a saved-message confirmation |
+| Sending | Submitted; waiting for a saved-message confirmation |
 | Sent | Confirmed saved by an ACK, own live event or history result; it does **not** mean received/read |
-| Unconfirmed | Acknowledgement timed out after 15 seconds, transport disconnected, or the server could not confirm the outcome; the message might already be saved |
-| Failed | A definite operation rejection, such as an unavailable conversation/recipient or conflicting request identity |
+| Failed | Sending was rejected, interrupted or not confirmed within 15 seconds. The explanation distinguishes a definite rejection from an uncertain outcome; a timed-out/interrupted message may already be saved. |
 
-**Retry message** resubmits the same UUID and unchanged text. Reconnect automatically retries pending/unconfirmed messages across conversations after restoring subscriptions; definite failures require an explicit retry. A new message, including text edited in the composer, receives a new UUID. ACKs and creation events may both arrive, or arrive out of order: records are deduplicated by saved message ID, optimistic entries are matched by conversation/sender/request UUID/text, and saved rows are ordered by conversation sequence.
+**Retry message** resubmits the same UUID and unchanged text. Reconnection restores subscriptions and refreshes HTTP history, but never automatically resends text. History, a late ACK or an own live event can still confirm a previously failed send. Anything not confirmed remains Failed with a manual Retry message action; timeout/interruption explanations explicitly state that the message may already be saved. Retrying switches that same entry back to Sending without adding another optimistic row. This text-message policy is separate from automatic replay of idempotent read-position updates. A new message, including text edited in the composer, receives a new UUID. ACKs and creation events may both arrive, or arrive out of order: records are deduplicated by saved message ID, optimistic entries are matched by conversation/sender/request UUID/text, and saved rows are ordered by conversation sequence.
 
-All drafts, message windows, previews, outbox entries and retry timers are in memory only. Leaving/reloading the messaging page discards local drafts and unconfirmed-send identities. Committed messages remain available through history. No private chat content or bearer token is added to browser storage. The existing login cookie/profile storage supplies authentication and reset boundaries.
+All drafts, message windows, previews, outbox entries and retry timers are in memory only. Navigating away from Messages retains drafts, pending-send identities and the shared connection; conversation lists/history are page-local and reload on return. A full reload, logout, public/admin-portal navigation, or an account/company/site/token scope change discards local state. Access denial clears socket data and drafts. Background live-message caches retain at most 200 saved events per conversation; older messages remain in database history and HTTP gap recovery prevents reading across a truncated interval. Committed messages remain available through history. No private chat content or bearer token is added to browser storage. The existing login cookie/profile storage supplies authentication and reset boundaries.
 
 ## Reconnect and history recovery
 
-The screen uses one native WebSocket at the configured REST backend's `/api/messaging/ws` path. HTTP(S) becomes WS(S); an HTTPS page refuses an insecure backend configuration. Credentials are passed only in STOMP CONNECT (`Authorization` and validated `siteId`), never in the URL. Subscribe to `/user/queue/messaging.events`, `.acks` and `.errors` before sending to `/app/messaging/conversations/{id}/messages`. Frame/raw STOMP logging is disabled.
+A provider on the common authenticated route owns one native WebSocket per browser tab at the configured REST backend's `/api/messaging/ws` path. HTTP(S) becomes WS(S); an HTTPS page refuses an insecure backend configuration. Credentials are passed only in STOMP CONNECT (`Authorization` and validated `siteId`), never in the URL. Subscribe to `/user/queue/messaging.events`, `.acks` and `.errors` before sending to `/app/messaging/conversations/{id}/messages`. Frame/raw STOMP logging is disabled.
 
 On reconnect, the selected thread refreshes participant eligibility and fetches the latest history window. If it was already loaded, it follows older-history cursors until reaching the last **HTTP-confirmed** sequence, or exhausting a previously empty conversation. Live events do not advance this anchor, which would risk hiding a missed interval. Recovery then merges the fetched pages with existing history and concurrently received events. Fetching just the latest 50 messages would miss a larger gap. A failed recovery remains visible and can be retried; delayed/aborted responses cannot populate another conversation.
 
-A normal network/heartbeat failure reconnects automatically. A protocol ERROR, policy close, expired token or access denial stops automatic reconnect; the server's generic protocol error does not distinguish every cause, so the UI offers an explicit retry for a valid session. A successful retry reloads lists and history. Account/site changes and logout disconnect the previous socket and reset the workspace. Existing `siteChanged`/storage/focus events are used, with a one-second **local** cookie/expiry check because cookies have no change event; this sends no periodic backend request. Backend idle revocation checks remain the separate Part 5 mechanism.
+A normal network failure or a server ERROR explicitly labelled `code:HEARTBEAT_TIMEOUT` reconnects automatically while the JWT remains valid. Other protocol ERRORs, policy closes, expired tokens and access denials stop automatic reconnect; the UI offers an explicit retry for a valid session. The client requests 20-second incoming/outgoing heartbeats, tolerates three negotiated incoming intervals, and uses STOMP.js worker-based outgoing heartbeat timers where available. The backend's default heartbeat interval is also 20 seconds. Worker timers reduce background-tab throttling but cannot prevent device sleep/browser suspension; missed connections recover through reconnect and HTTP history. Deployments with a restrictive Content Security Policy must permit the library's blob worker (`worker-src 'self' blob:`). Where Workers are unavailable, STOMP.js uses interval timers. A successful retry reloads lists and history. Account/site changes and logout disconnect the previous socket and reset the workspace. Existing `siteChanged`/storage/focus events, visibility changes and route changes are used, with a one-second **local** cookie/expiry check because cookies have no change event; this sends no periodic backend request. Backend idle revocation checks remain the separate Part 5 mechanism.
+
+The provider stays mounted across authenticated routes, including pages outside the usual layout. Login/reset-password and the independent system-admin portal are outside its lifetime. Neither blur nor hiding a tab deliberately closes the socket. Focus, visible-tab return and network-online events inspect its health: a healthy connection is unchanged, an in-progress handshake gets its normal timeout, and a stale or disconnected transport restarts immediately. Concurrent resume events share one restart, and cleanup/policy denial prevents a queued restart from reopening the old connection. A successful reconnection increments the shared epoch and triggers the mounted page's list/history refresh. Returning to Messages after browsing elsewhere loads fresh HTTP history normally. This adds no periodic API polling or background history/list requests.
 
 HTTP 401/403 history denials clear the workspace and stop its connection. A conversation-specific 404 clears its displayed content and pending entries. No frontend-only state can override backend participant/site checks.
 
-Live delivery is best effort. Offline events are not durable, and no read receipts, unread counts, typing indicators, attachments or messaging notifications are included in 4B.
+Live delivery is best effort. Offline events are not durable, and Part 8 adds caller-private unread counts below; recipient-facing read receipts, typing indicators, attachments and messaging notifications remain separate.
 
 ## Implementation
 
@@ -53,12 +54,16 @@ The feature stays under `src/pages/Edge/components/Messaging`, separate from dem
 
 | File | Responsibility |
 | --- | --- |
-| `MessagesPage.js` | Scope reset, workspace drafts, conversation selection and live list metadata/order |
+| `MessagingProvider.js` | Authenticated-tab connection owner, session reset boundaries and shared in-memory drafts/read state |
+| `MessagesPage.js` | Page-local conversation selection, lists and live metadata/order; consumes the shared provider |
 | `ConversationSidebar.js` | Chats/Staff search, pages, names, previews and availability |
 | `ConversationThread.js` | Merge history/live/outbox rows, escaped content, send states and scroll behaviour |
 | `MessageComposer.js` | Text input, length checks, keyboard/IME handling and duplicate-submit guard |
 | `messagingSocket.js` | STOMP.js configuration, secure URL construction, subscriptions, heartbeats and reconnect policy |
-| `useMessagingSocket.js` | Workspace socket/outbox, acknowledgement timers, private errors, safe replay and cleanup |
+| `useReadTracking.js` | Caller-private authoritative snapshots, monotonic merging, pending read proposals, replay and errors |
+| `useVisibleReadPosition.js` | Debounced focus/visibility/scroll gating for saved-message read updates |
+| `readState.js` | Snapshot validation/version comparison and contiguous saved-sequence calculation |
+| `useMessagingSocket.js` | Shared session socket/outbox, resume listeners, acknowledgement timers, private errors, manual retries and cleanup |
 | `messageState.js` | Saved-message normalisation/deduplication/order and optimistic-message matching |
 | `useMessageHistory.js` | HTTP history, cursor pages, reconnect gap recovery, denial and abort/generation guards |
 | `useMessagingList.js` | List pagination, debounce, refresh/retry, metadata upsert and private clearing |
@@ -69,17 +74,52 @@ Dependency: `@stomp/stompjs` 7.5.0, pinned in package.json and package-lock.json
 
 ## Verification and manual acceptance
 
-A production build passes, with the pre-existing Autoprefixer `color-adjust` warning. Temporary headless Chrome checks use the real components and STOMP.js client with synthetic local HTTP/WebSocket fixtures; no database, real account or external service is used. They cover connection/subscriptions, composer/ACK/event merging, escaped content, keyboard/IME handling, failed retries, acknowledgement timeout, reconnect replay across threads, recovery across a 130-message gap, live duplicates/order, stale responses, scope/access cleanup and desktop/mobile layout. Temporary fixtures are not shipped as application endpoints or repository test files.
+A production build passes, with the pre-existing Autoprefixer `color-adjust` warning. Temporary headless Chrome checks use the real components and STOMP.js client with synthetic local HTTP/WebSocket fixtures; no database, real account or external service is used. They cover connection/subscriptions, composer/ACK/event merging, escaped content, keyboard/IME handling, failed retries, acknowledgement timeout, reconnect/history recovery across threads, recovery across a 130-message gap, live duplicates/order, stale responses, scope/access cleanup and desktop/mobile layout. Temporary fixtures are not shipped as application endpoints or repository test files.
 
 For acceptance with the deployed backend:
 
 1. Sign in as two eligible staff at the same site, open Messages and start/reopen their conversation. Check live replies in both browsers without refreshing.
 2. Send text, multiline content, markup-looking text and the length boundary. Confirm Pending becomes Sent once, and Sent does not imply read.
-3. Switch threads with a draft and with a pending send. Return and confirm the draft/result is retained while the page remains open.
+3. Switch threads with a draft and with a pending send. Navigate to another authenticated page and a full-page preview, then return and confirm the draft/result is retained without another socket opening.
 4. Disconnect the network while a send is awaiting confirmation. Reconnect and confirm one saved message and the same request identity on retry. Try an unavailable recipient and its explicit retry.
 5. Disconnect a loaded thread, add more than 50 messages from the other browser, then reconnect. Confirm the entire missed interval is recovered without duplicates.
 6. Read older messages while new ones arrive; verify the scroll position and jump action. Load older history, resize and check mobile Back/composer layout.
 7. Switch office, sign out, expire/revoke access and retry denied history. Confirm previous private content disappears and revoked sessions do not reconnect indefinitely.
-8. Check an offline recipient can later load saved messages. Drafts/unconfirmed-send identities are intentionally not retained after a full page reload.
+8. Check an offline recipient can later load saved messages. Drafts/failed-send identities are intentionally not retained after a full page reload.
 
 See the [backend sending contract](../../veeto_backend_v1/docs/messaging-websocket.md) for persistence, routing, errors, retries and deployment requirements.
+
+
+## Part 8 — read positions and unread badges
+
+Chats show each conversation's authoritative unread count, excluding the caller's own messages. Values over 99 display `99+`; accessible labels retain the full number. No total across the partially loaded list is presented, and read positions are not displayed to the other participant.
+
+A focused, visible thread proposes its highest contiguous saved sequence only after history/recovery finishes and the user reaches the end with that message visible. Proposals wait 350 ms to coalesce updates. Opening a background/unfocused thread, receiving a live event, reading older history or rendering a pending optimistic message does not mark new incoming messages read. Reaching a saved position treats earlier conversation messages as read; it is not proof of viewing each earlier message individually.
+
+The server broadcasts a caller-private `READ_STATE_UPDATED` snapshot to that user's connected clients in the same site. Counts use server values rather than local increments, and updates with either an older read sequence or older latest-message sequence are ignored. Normal listing/details also ingest snapshots, making reconnect recovery authoritative. A missing live sequence triggers a debounced HTTP history recovery before the client can mark through the gap.
+
+Read requests use `/app/messaging/conversations/{id}/read-position` with `{ "lastReadSequence": number }`. Pending proposals replay after reconnect. Read-operation errors and an 8-second confirmation timeout show **Retry read status** without blocking the composer or starting a retry storm. Older request errors cannot override newer proposals; a later confirming snapshot clears an obsolete read error.
+
+Deploy the backend Part 8 migration **before starting the new backend**; existing conversations start read on first rollout and new conversations start at zero. It was applied and verified on local Docker `veeto_demo` on 18 December 2026; UAT/production still require deployment migration. See the [backend contract/migration](../../veeto_backend_v1/docs/messaging-websocket.md#part-8--read-positions-and-unread-counts).
+
+Acceptance: open two tabs as the same staff member, receive a message in an unopened conversation, then view it at the bottom in one focused tab. Both badges should clear. Repeat while the tab is hidden, unfocused or scrolled up; the badge should remain until viewing the latest message. Own sends must not add unread counts. Verify delayed updates, reconnect, read-error retry, unread gaps and site reset. Temporary two-tab browser fixtures verify these cases without real user data; deployed-backend acceptance remains a deployment check.
+
+
+## Shared connection lifecycle — Part 7
+
+Temporary headless Chrome checks use the actual route component, provider, messaging UI and STOMP client, with synthetic localhost HTTP/WebSocket fixtures and lightweight layout/route fixtures. They verify opening the socket outside Messages; one connection across normal and outside-layout navigation; retained drafts and pending sends; acknowledgements received off-page; healthy focus/visibility/online events without reconnects or HTTP refreshes; no intentional close on blur/hidden; automatic heartbeat-timeout recovery; stale-connection recovery with concurrent resume events; network-return recovery; lost-acknowledgement handling without a duplicate save (the composer simplification below replaces automatic text replay with manual retries); recovery across 130 missed messages; terminal policy denials; office-scope reset; cookie-expiry cleanup; and teardown on public-route navigation. All 14 lifecycle scenarios pass without browser runtime errors. The production frontend build passes. No database or external SharePoint/account data is used by these checks.
+
+## Follow-up requirements — not implemented in Part 7
+
+1. **Messages navigation badge.** Show the caller's unread total on the Messages menu/tab option, including while browsing other pages. Reuse this provider's private read events, but obtain an authoritative all-conversation baseline on connection/reconnection; do not sum only a loaded list page or treat a socket event as a read. Clear it on logout/scope changes. A shared summary API and the visible navigation badge remain pending.
+2. **Save a message attachment to a matter.** After attachment messaging exists, let a participant choose an accessible matter and destination folder/root. The backend must independently verify access to the conversation attachment and permission to add files to the target matter. Create an independent matter attachment with retry protection and uploader/audit attribution; preserve the original message attachment and conversation privacy. Explain that the saved copy becomes available to authorised matter users. Do not implement this as an unrestricted storage URL or a move that breaks the message. Storage-copy strategy and target-site rules must be agreed with the attachment implementation. This action and its APIs remain pending.
+
+
+## Composer and recovery simplification
+
+Outgoing messages now expose only **Sending**, **Sent** and **Failed**. A send exception, 15-second acknowledgement timeout or interrupted connection produces Failed with a safe-retry explanation; this does not assert that the backend failed to save it. Known operation rejections retain their specific explanation. Only explicit user retries republish text, always with the original UUID and unchanged text. Reconnection triggers HTTP history recovery without sending outbox text again, including for conversations not currently open. Those conversations retain failed entries until opened/history-refreshed, confirmed by a late ACK/event, or retried manually. Read-position replay is unchanged.
+
+An ACK, own message event or matching HTTP history row settles the same entry regardless of its local Sending/Failed state. Duplicate events do not create duplicate messages, and a late error cannot recreate a settled entry. Retry is offered only for Failed entries, is disabled while disconnected/unavailable, and repeated immediate retry clicks cannot publish the same in-flight entry twice. No message persistence or backend schema changes are required.
+
+
+Verification: a temporary DOM harness exercises the actual composer, conversation thread, socket/outbox hook, read tracking and HTTP history hook with controlled transport/API fixtures. Thirteen scenarios pass: duplicate-submit protection; Sending/Sent rendering; ACK/event deduplication and late errors; acknowledgement timeout explanations; same-UUID/text manual retry and double-retry prevention; definite/indeterminate errors; disconnect/reconnect without text replay; HTTP confirmation of failed sends; lost-ACK recovery; a 130-message recovery gap; publication exceptions; unopened-conversation failures; and failed HTTP recovery. Unmount also releases all acknowledgement timers. The production frontend build passes. Fixtures are temporary and do not contact databases or external services.

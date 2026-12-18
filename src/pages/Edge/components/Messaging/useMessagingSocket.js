@@ -2,17 +2,27 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { confirmsPending, mergeMessages, normalizeMessage } from "./messageState";
 import { createMessagingSocket, validMessagingToken } from "./messagingSocket";
+import useReadTracking from "./useReadTracking";
 
 const empty = () => ({ live: {}, pending: [], latest: {} });
 const ACK_TIMEOUT = 15000;
 
-/** One in-memory outbox/socket per authenticated workspace; changing threads does not discard sends. */
+/** One in-memory outbox/socket per authenticated session; page navigation does not discard sends. */
 export default function useMessagingSocket(scope) {
   const [data, setData] = useState(empty);
   const [connection, setConnection] = useState({ status: "connecting", epoch: 0 });
   const [attempt, setAttempt] = useState(0);
   const current = useRef(data);
   const transport = useRef(null);
+  const readTracking = useReadTracking(scope, transport);
+  const {
+    receive: receiveReadState,
+    error: receiveReadError,
+    connected: readConnected,
+    closed: readClosed,
+    reset: resetReads,
+    forget: forgetReadState,
+  } = readTracking;
   const blocked = useRef(false);
   const timers = useRef(new Map());
   const update = useCallback((change) => {
@@ -25,12 +35,13 @@ export default function useMessagingSocket(scope) {
   }, []);
   const block = useCallback(() => {
     blocked.current = true;
+    resetReads();
     transport.current?.deactivate({ force: true });
     timers.current.forEach(clearTimeout);
     timers.current.clear();
     update(() => empty());
     setConnection((value) => ({ ...value, status: "blocked" }));
-  }, [update]);
+  }, [update, resetReads]);
 
   const confirm = useCallback(
     (rows, announce = false) => {
@@ -43,7 +54,9 @@ export default function useMessagingSocket(scope) {
           latest = { ...value.latest };
         messages.forEach((message) => {
           const id = String(message.conversationId);
-          if (announce) live[id] = mergeMessages(live[id] || [], [message]);
+          // The owner now survives navigation: bound background events, then recover older
+          // history over HTTP when opening a thread or detecting a sequence gap.
+          if (announce) live[id] = mergeMessages(live[id] || [], [message]).slice(-200);
           if (announce && (!latest[id] || message.sequence > latest[id].sequence)) latest[id] = message;
         });
         return { live, latest, pending: value.pending.filter((pending) => !messages.some((message) => confirmsPending(message, pending))) };
@@ -60,7 +73,7 @@ export default function useMessagingSocket(scope) {
       update((value) => ({
         ...value,
         pending: value.pending.map((row) =>
-          row.clientRequestId === pending.clientRequestId ? { ...row, status: "pending", error: "" } : row,
+          row.clientRequestId === pending.clientRequestId ? { ...row, status: "sending", error: "" } : row,
         ),
       }));
       try {
@@ -74,7 +87,7 @@ export default function useMessagingSocket(scope) {
           ...value,
           pending: value.pending.map((row) =>
             row.clientRequestId === pending.clientRequestId
-              ? { ...row, status: "unconfirmed", error: "Delivery is unconfirmed. Retry with the same message." }
+              ? { ...row, status: "failed", error: "Could not confirm sending. The message may already be saved. Retry safely." }
               : row,
           ),
         }));
@@ -87,8 +100,8 @@ export default function useMessagingSocket(scope) {
           update((value) => ({
             ...value,
             pending: value.pending.map((row) =>
-              row.clientRequestId === pending.clientRequestId && row.status === "pending"
-                ? { ...row, status: "unconfirmed", error: "No confirmation received. The message may already be saved; retry safely." }
+              row.clientRequestId === pending.clientRequestId && row.status === "sending"
+                ? { ...row, status: "failed", error: "Could not confirm sending. The message may already be saved. Retry safely." }
                 : row,
             ),
           }));
@@ -105,13 +118,18 @@ export default function useMessagingSocket(scope) {
     blocked.current = false;
     const markDisconnected = () => {
       if (disposed || terminal || blocked.current) return;
+      readClosed();
       timers.current.forEach(clearTimeout);
       timers.current.clear();
       update((value) => ({
         ...value,
         pending: value.pending.map((row) =>
-          row.status === "pending"
-            ? { ...row, status: "unconfirmed", error: "Connection interrupted. Confirmation will be checked after reconnecting." }
+          row.status === "sending"
+            ? {
+                ...row,
+                status: "failed",
+                error: "Connection interrupted. The message may already be saved. Reconnect to check history or retry safely.",
+              }
             : row,
         ),
       }));
@@ -119,6 +137,14 @@ export default function useMessagingSocket(scope) {
     };
     setConnection((value) => ({ ...value, status: "connecting" }));
     let client;
+    const resume = () => {
+      if (disposed || terminal || blocked.current || document.visibilityState === "hidden") return;
+      // No reconnect on blur/hidden. Returning checks only transport health; healthy
+      // connections keep their subscriptions and do not issue extra HTTP requests.
+      client?.resume().catch(() => {
+        if (!disposed && !terminal && !blocked.current) markDisconnected();
+      });
+    };
     try {
       client = createMessagingSocket({
         siteId: scope.siteId,
@@ -126,12 +152,17 @@ export default function useMessagingSocket(scope) {
         onConnected: () => {
           if (disposed || terminal || blocked.current) return;
           setConnection((value) => ({ status: "connected", epoch: value.epoch + 1 }));
-          // Replays are safe even if an earlier send committed but its acknowledgement was lost.
-          current.current.pending.filter((row) => row.status !== "failed").forEach(publish);
+          // Reconnection refreshes HTTP history through the epoch; never resend text
+          // automatically. A saved row settles the outbox, otherwise retry is manual.
+          readConnected();
         },
         onEvent: (queue, event) => {
           if (disposed || terminal || blocked.current) return;
-          if ((queue === "events" && event.type === "MESSAGE_CREATED") || (queue === "acks" && event.type === "MESSAGE_ACK")) {
+          if (queue === "events" && event.type === "READ_STATE_UPDATED") {
+            receiveReadState(event.readState);
+          } else if (queue === "errors" && event.type === "READ_POSITION_ERROR") {
+            receiveReadError(event);
+          } else if ((queue === "events" && event.type === "MESSAGE_CREATED") || (queue === "acks" && event.type === "MESSAGE_ACK")) {
             const message = normalizeMessage(event.message);
             if (!message) throw new Error("Invalid messaging event");
             confirm([message], true);
@@ -141,12 +172,11 @@ export default function useMessagingSocket(scope) {
             );
             if (!pending) return;
             clearTimer(pending.clientRequestId);
-            const uncertain = event.code === "SEND_FAILED";
             update((value) => ({
               ...value,
               pending: value.pending.map((row) =>
                 row.clientRequestId === pending.clientRequestId
-                  ? { ...row, status: uncertain ? "unconfirmed" : "failed", error: event.message || "Message could not be sent." }
+                  ? { ...row, status: "failed", error: event.message || "Message could not be sent." }
                   : row,
               ),
             }));
@@ -161,18 +191,37 @@ export default function useMessagingSocket(scope) {
       });
       transport.current = client;
       client.activate();
+      window.addEventListener("focus", resume);
+      window.addEventListener("online", resume);
+      document.addEventListener("visibilitychange", resume);
     } catch {
       terminal = true;
       block();
     }
     return () => {
       disposed = true;
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
+      readClosed();
       timers.current.forEach(clearTimeout);
       timers.current.clear();
       client?.deactivate({ force: true });
       if (transport.current === client) transport.current = null;
     };
-  }, [scope.siteId, scope.token, attempt, block, clearTimer, confirm, publish, update]);
+  }, [
+    scope.siteId,
+    scope.token,
+    attempt,
+    block,
+    clearTimer,
+    confirm,
+    update,
+    readConnected,
+    readClosed,
+    receiveReadState,
+    receiveReadError,
+  ]);
 
   const send = useCallback(
     (conversationId, text) => {
@@ -183,7 +232,7 @@ export default function useMessagingSocket(scope) {
         text,
         senderUserId: scope.userId,
         createdAt: new Date().toISOString(),
-        status: "pending",
+        status: "sending",
         error: "",
       };
       update((value) => ({ ...value, pending: [...value.pending, pending] }));
@@ -195,12 +244,13 @@ export default function useMessagingSocket(scope) {
   const retry = useCallback(
     (id) => {
       const pending = current.current.pending.find((row) => row.clientRequestId === id);
-      if (pending && pending.status !== "pending") publish(pending);
+      if (pending && pending.status === "failed") publish(pending);
     },
     [publish],
   );
   const forgetConversation = useCallback(
     (id) => {
+      forgetReadState(id);
       current.current.pending.filter((row) => String(row.conversationId) === String(id)).forEach((row) => clearTimer(row.clientRequestId));
       update((value) => {
         const live = { ...value.live },
@@ -210,11 +260,16 @@ export default function useMessagingSocket(scope) {
         return { live, latest, pending: value.pending.filter((row) => String(row.conversationId) !== String(id)) };
       });
     },
-    [clearTimer, update],
+    [clearTimer, update, forgetReadState],
   );
   return {
     ...data,
     ...connection,
+    readStates: readTracking.readStates,
+    readErrors: readTracking.readErrors,
+    ingestConversations: readTracking.ingestConversations,
+    markRead: readTracking.markRead,
+    retryRead: readTracking.retryRead,
     send,
     retry,
     confirm,

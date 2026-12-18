@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { Button, Input } from "reactstrap";
 
-/** Drafts belong to the workspace; IME composition and Shift+Enter must never submit unexpectedly. */
+/** Drafts belong to the signed-in session; IME composition and Shift+Enter must never submit unexpectedly. */
 export default function MessageComposer({ value, onChange, onSend, disabled, canSend }) {
   const submitted = useRef(false);
   useEffect(() => {

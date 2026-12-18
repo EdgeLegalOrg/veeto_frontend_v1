@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Spinner } from "reactstrap";
 import { formatDateTimeFunc } from "../../utils/utilFunc";
 import { otherParticipant } from "./api";
@@ -6,12 +6,19 @@ import { MessagingAvatar, MessagingNotice } from "./ConversationSidebar";
 import MessageComposer from "./MessageComposer";
 import { mergeMessages } from "./messageState";
 import useMessageHistory from "./useMessageHistory";
+import useVisibleReadPosition from "./useVisibleReadPosition";
+import { contiguousReadSequence } from "./readState";
 
 const EMPTY = [];
 
 /** Conversation-scoped HTTP history merges with workspace-owned events and pending sends. */
 export default function ConversationThread({ id, userId, onBack, socket, draft, onDraftChange, onDenied }) {
-  const history = useMessageHistory(id, { epoch: socket.epoch, onConfirmed: socket.confirm, onDenied });
+  const history = useMessageHistory(id, {
+    epoch: socket.epoch,
+    onConfirmed: socket.confirm,
+    onDenied,
+    onReadState: socket.ingestConversations,
+  });
   const live = socket.live[id] || EMPTY;
   const messages = useMemo(
     () => (history.conversation ? mergeMessages(history.messages, live) : []),
@@ -27,6 +34,27 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
   const other = otherParticipant(history.conversation, userId);
   const name = other?.fullName || "Conversation";
   const available = Boolean(history.conversation) && other?.availability !== "UNAVAILABLE";
+  const readSequence = contiguousReadSequence(history.messages, messages);
+  const readState = socket.readStates[id];
+  const readError = socket.readErrors[id];
+  const readyToRead = history.loaded && !history.loading && !history.loadingOlder && !history.error && socket.status === "connected";
+  useVisibleReadPosition({
+    id,
+    sequence: readSequence,
+    ready: readyToRead,
+    lastReadSequence: readState?.lastReadSequence || 0,
+    readError,
+    viewport,
+    markRead: socket.markRead,
+  });
+
+  const latestKnown = Math.max(readState?.latestMessageSequence || 0, messages[messages.length - 1]?.sequence || 0);
+  useEffect(() => {
+    if (!readyToRead || latestKnown <= readSequence) return;
+    // Allow normal adjacent frames to arrive first; recover an actual live-delivery gap through history.
+    const timer = setTimeout(() => history.refresh(), 450);
+    return () => clearTimeout(timer);
+  }, [readyToRead, latestKnown, readSequence, history.refresh]);
 
   useLayoutEffect(() => {
     const node = viewport.current,
@@ -96,6 +124,14 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
           This colleague is currently unavailable. Your existing messages remain readable.
         </div>
       )}
+      {readError && (
+        <div className="alert alert-warning rounded-0 mb-0 small" role="status">
+          {readError.message}{" "}
+          <Button color="link" size="sm" onClick={() => socket.retryRead(id)}>
+            Retry read status
+          </Button>
+        </div>
+      )}
       {history.error && <MessagingNotice retry={history.loading ? undefined : refresh}>{history.error}</MessagingNotice>}
       {history.loading && history.loaded && (
         <div className="small text-muted px-3 py-1" role="status">
@@ -152,7 +188,10 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
                     <span>{day}</span>
                   </li>
                 )}
-                <li className={`messaging-message ${mine ? "is-own" : ""}`}>
+                <li
+                  className={`messaging-message ${mine ? "is-own" : ""}`}
+                  data-message-sequence={message.id == null ? undefined : message.sequence}
+                >
                   {!mine && <MessagingAvatar name={senderName} />}
                   <div className="messaging-message-content">
                     <div className={`messaging-bubble ${status === "failed" ? "messaging-send-failed" : ""}`}>
@@ -170,7 +209,7 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
                       </time>
                       {mine && (
                         <span className={`small messaging-send-status ${status === "failed" ? "text-danger" : "text-muted"}`}>
-                          {{ pending: "Pending", unconfirmed: "Unconfirmed", failed: "Failed", sent: "Sent" }[status]}
+                          {{ sending: "Sending", failed: "Failed", sent: "Sent" }[status]}
                         </span>
                       )}
                     </div>
@@ -182,7 +221,7 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
                         {message.error}
                       </div>
                     )}
-                    {message.status && status !== "pending" && (
+                    {status === "failed" && (
                       <Button
                         color="link"
                         size="sm"
