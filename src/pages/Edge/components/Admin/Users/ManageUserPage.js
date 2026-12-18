@@ -293,7 +293,7 @@ const ManageUserPage = () => {
 
     setLoading(true);
     try {
-      const { data } = await updateUserInfo({ ...obj, locked: status });
+      const { data } = await updateUserInfo({ id: obj.id, locked: status });
       if (data?.success) {
         setSelectedUser([]);
         toast.success(status ? "User locked successfully." : "User unlocked successfully.");

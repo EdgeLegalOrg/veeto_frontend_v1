@@ -102,6 +102,9 @@ const MatterList = () => {
   const [statusList, setStatusList] = useState([]);
   const [matterDetail, setMatterDetail] = useState(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [creationAllowed, setCreationAllowed] = useState(null);
+  const [creationStatus, setCreationStatus] = useState("loading");
+  const creationRequestRef = useRef(0);
   const [loading, setLoading] = useState(false);
 
   const [pageNo, setPageNo] = useState(0);
@@ -195,6 +198,7 @@ const MatterList = () => {
       fetchMatterList();
     }
     fetchSubtypeColors();
+    fetchStaffList({ includeCreationStatus: true });
     dispatch(fetchStorageType());
   };
 
@@ -320,6 +324,9 @@ const MatterList = () => {
 
   // New Matter needs the creation flag too; existing detail callers keep the array contract.
   const fetchStaffList = async ({ includeCreationStatus = false } = {}) => {
+    const request = ++creationRequestRef.current;
+    setCreationStatus("loading");
+    setCreationAllowed(null);
     try {
       const { data } = await allStaffMemberAndAccountInfoStaff();
       let arr = [];
@@ -333,6 +340,13 @@ const MatterList = () => {
       } else {
         toast.warning("There is some error occured, please try later.");
       }
+      // Only the latest request may change availability during overlapping detail loads/retries.
+      if (request === creationRequestRef.current) {
+        const allowed = data?.success && typeof data?.data?.allowNewMatterCreation === "boolean"
+          ? data.data.allowNewMatterCreation : null;
+        setCreationAllowed(allowed);
+        setCreationStatus(allowed == null ? "error" : "ready");
+      }
       return includeCreationStatus ? {
         staffList: arr,
         allowNewMatterCreation: data?.success && typeof data?.data?.allowNewMatterCreation === "boolean"
@@ -340,6 +354,10 @@ const MatterList = () => {
       } : arr;
     } catch (error) {
       console.error(error);
+      if (request === creationRequestRef.current) {
+        setCreationAllowed(null);
+        setCreationStatus("error");
+      }
       return includeCreationStatus ? { staffList: [], allowNewMatterCreation: null } : [];
     }
   };
@@ -563,7 +581,7 @@ const MatterList = () => {
 
               <CardHeader>
                 <div className="d-flex align-items-center justify-content-between">
-                  <div className="d-flex align-items-center">
+                  <div className="d-flex align-items-center flex-wrap">
                     <h5 className="card-title mb-md-0">
                       {`${
                         showArchived
@@ -579,12 +597,21 @@ const MatterList = () => {
                       <Button
                         color="success"
                         type="button"
-                        onClick={() => setShowAdd(true)}
+                        disabled={creationAllowed !== true}
+                        title={creationAllowed === false ? "New matter creation is disabled for this office. Please contact your administrator." : creationStatus === "error" ? "Office availability could not be checked. Please retry." : creationAllowed == null ? "Checking office availability" : "Create a new matter"}
+                        onClick={() => { if (creationAllowed === true) setShowAdd(true); }}
                         className="mx-2"
                       >
                         <i className="ri-add-line align-bottom me-1"></i> New
                         Matter
                       </Button>
+                    )}
+                    {!showArchived && creationStatus === "error" && (
+                      <div role="alert" className="small text-danger ms-2">
+                        Unable to check new matter availability.
+                        <Button type="button" color="link" size="sm"
+                          onClick={() => fetchStaffList({ includeCreationStatus: true })}>Retry</Button>
+                      </div>
                     )}
                   </div>
                   <div className="d-flex align-items-center">
@@ -642,7 +669,9 @@ const MatterList = () => {
                 {!showArchived && (
                   <button
                     className="custodyAddbtn"
-                    onClick={() => setShowAdd(true)}
+                    disabled={creationAllowed !== true}
+                        title={creationAllowed === false ? "New matter creation is disabled for this office. Please contact your administrator." : creationStatus === "error" ? "Office availability could not be checked. Please retry." : creationAllowed == null ? "Checking office availability" : "Create a new matter"}
+                        onClick={() => { if (creationAllowed === true) setShowAdd(true); }}
                   >
                     {" "}
                     <span className="plusdiv">+</span> New Matter

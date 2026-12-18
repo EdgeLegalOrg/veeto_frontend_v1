@@ -5,7 +5,7 @@ import { updatePreferred } from "../../../apis";
 
 const MAX_NOTICE_LENGTH = 4000;
 const DEFAULT_LIMITED_LIABILITY_NOTICE =
-  "Liability limited by a scheme approved under Professional Standards Legislation.\nLegal practitioners employed by $companyInfoDetails.companyName ABN: $bankAccountDetails.abn are members of the scheme.";
+  "Liability limited by a scheme approved under Professional Standards Legislation.\nLegal practitioners employed by $companyInfoDetails.companyName ABN: $invoiceBusinessDetails.abn are members of the scheme.";
 
 /** The site API supplies the effective saved notice, including the default. */
 const LimitedLiabilityNotice = ({ siteInfo, onSaved }) => {
@@ -90,7 +90,7 @@ const LimitedLiabilityNotice = ({ siteInfo, onSaved }) => {
         <p id="limitedLiabilityNoticeHelp" className="form-text mb-0">
           {ready ? (
             <>Appears under Terms &amp; Conditions on generated tax invoices. Use <code>$companyInfoDetails.companyName</code> and{" "}
-              <code>$bankAccountDetails.abn</code> to insert the current billing details.</>
+              <code>$invoiceBusinessDetails.abn</code> to insert the current billing details.</>
           ) : "The notice setting is unavailable."}
         </p>
       </div>
