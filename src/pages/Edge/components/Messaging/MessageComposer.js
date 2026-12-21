@@ -2,7 +2,11 @@ import React, { useEffect, useRef } from "react";
 import { Button, Input } from "reactstrap";
 
 /** Drafts belong to the signed-in session; IME composition and Shift+Enter must never submit unexpectedly. */
-export default function MessageComposer({ value, onChange, onSend, disabled, canSend }) {
+export default function MessageComposer({ value, onChange, onSend, disabled, canSend, connectionStatus }) {
+  const connectionMessage = {
+    connecting: "Connecting… You can draft a message while you wait.",
+    reconnecting: "Reconnecting… Your draft is kept. Sending will resume when connected.",
+  }[connectionStatus];
   const submitted = useRef(false);
   useEffect(() => {
     submitted.current = false;
@@ -33,7 +37,7 @@ export default function MessageComposer({ value, onChange, onSend, disabled, can
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !event.isComposing) submit(event);
             }}
-            aria-describedby="messaging-composer-help"
+            aria-describedby={`messaging-composer-help${connectionMessage ? " messaging-composer-status" : ""}`}
           />
         </div>
         <Button
@@ -45,6 +49,11 @@ export default function MessageComposer({ value, onChange, onSend, disabled, can
           <i className="ri-send-plane-fill" aria-hidden="true" />
         </Button>
       </div>
+      {connectionMessage && (
+        <div id="messaging-composer-status" className="small text-muted mt-2" role="status">
+          {connectionMessage}
+        </div>
+      )}
       <div id="messaging-composer-help" className="d-flex justify-content-between gap-2 small text-muted mt-1">
         <span>Enter to send · Shift+Enter for a new line</span>
         <span>{value.length.toLocaleString()} / 10,000</span>

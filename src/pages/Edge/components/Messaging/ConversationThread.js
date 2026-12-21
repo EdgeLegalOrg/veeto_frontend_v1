@@ -4,6 +4,7 @@ import { formatDateTimeFunc } from "../../utils/utilFunc";
 import { otherParticipant } from "./api";
 import { MessagingAvatar, MessagingNotice } from "./ConversationSidebar";
 import MessageComposer from "./MessageComposer";
+import StaffProfileCard from "./StaffProfileCard";
 import { mergeMessages } from "./messageState";
 import useMessageHistory from "./useMessageHistory";
 import useVisibleReadPosition from "./useVisibleReadPosition";
@@ -32,7 +33,6 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
   const tail = useRef(null);
   const [newMessages, setNewMessages] = useState(false);
   const other = otherParticipant(history.conversation, userId);
-  const name = other?.fullName || "Conversation";
   const available = Boolean(history.conversation) && other?.availability !== "UNAVAILABLE";
   const readSequence = contiguousReadSequence(history.messages, messages);
   const readState = socket.readStates[id];
@@ -103,11 +103,7 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
         <Button className="messaging-back" color="outline-secondary" size="sm" aria-label="Back to conversations" onClick={onBack}>
           <i className="ri-arrow-left-line" aria-hidden="true" />
         </Button>
-        <MessagingAvatar name={name} />
-        <div className="flex-grow-1 messaging-heading">
-          <h5 className="mb-1 text-break">{name}</h5>
-          <span className="small text-muted">Private conversation</span>
-        </div>
+        <StaffProfileCard person={other} siteName={history.conversation?.siteName} />
         <Button
           className="messaging-thread-action"
           color="link"
@@ -208,7 +204,11 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
                         {formatDateTimeFunc(message.createdAt, "hh:mm a")}
                       </time>
                       {mine && (
-                        <span className={`small messaging-send-status ${status === "failed" ? "text-danger" : "text-muted"}`}>
+                        <span
+                          className={`small messaging-send-status ${status === "failed" ? "text-danger" : "text-muted"}`}
+                          title={status === "sent" ? "Sent means saved, not read" : undefined}
+                          aria-label={status === "sent" ? "Sent: saved, not read" : undefined}
+                        >
                           {{ sending: "Sending", failed: "Failed", sent: "Sent" }[status]}
                         </span>
                       )}
@@ -254,7 +254,14 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
           </Button>
         </div>
       )}
-      <MessageComposer value={draft} onChange={onDraftChange} onSend={send} disabled={!available} canSend={socket.status === "connected"} />
+      <MessageComposer
+        value={draft}
+        onChange={onDraftChange}
+        onSend={send}
+        disabled={!available}
+        canSend={socket.status === "connected"}
+        connectionStatus={socket.status}
+      />
     </section>
   );
 }

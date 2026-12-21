@@ -38,7 +38,6 @@ export default function ConversationSidebar({
 }) {
   const searching = tab === "new";
   const visible = searching ? recipients : list;
-  const queryReady = query.trim().length >= 2;
   const [chatQuery, setChatQuery] = useState("");
   const searchInput = useRef(null);
   const rows = searching
@@ -54,7 +53,7 @@ export default function ConversationSidebar({
   return (
     <aside className="messaging-sidebar" aria-label="Conversations and staff search">
       <div className="messaging-sidebar-top">
-        <div className="d-flex align-items-center justify-content-between mb-4 gap-2">
+        <div className="d-flex align-items-center justify-content-between mb-3 gap-2">
           <h4 className="mb-0">Chats</h4>
           <Button
             className="messaging-icon-button"
@@ -125,18 +124,19 @@ export default function ConversationSidebar({
       </div>
       <div className="messaging-sidebar-scroll" aria-busy={visible.loading}>
         {startError && <MessagingNotice>{startError}</MessagingNotice>}
-        {searching && !queryReady && <p className="text-muted p-3">Enter at least two characters to find a colleague.</p>}
         {visible.error && <MessagingNotice retry={visible.loading ? undefined : visible.retry}>{visible.error}</MessagingNotice>}
         {visible.loading && !visible.rows.length && (
           <div className="p-4 text-center" role="status">
             <Spinner size="sm" className="me-2" />
-            {searching ? "Searching staff…" : "Loading conversations…"}
+            {searching ? (query.trim() ? "Searching staff…" : "Loading staff…") : "Loading conversations…"}
           </div>
         )}
-        {!visible.error && visible.loaded && !visible.loading && !rows.length && (!searching || queryReady) && (
+        {!visible.error && visible.loaded && !visible.loading && !rows.length && (
           <p className="text-muted p-3">
             {searching
-              ? "No eligible staff match this name."
+              ? query.trim()
+                ? "No eligible staff match this name."
+                : "No other eligible staff are available in this office."
               : chatQuery.trim()
                 ? "No loaded conversations match this name."
                 : "No conversations yet. Select Staff to find a colleague."}

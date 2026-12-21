@@ -21,7 +21,10 @@ function MessagingWorkspace({ messaging }) {
   const [starting, setStarting] = useState(null);
   const [startError, setStartError] = useState("");
   const createRequest = useRef(null);
-  const list = useMessagingList(listConversations);
+  // Initial entry and access retry wait for subscriptions; temporary reconnects keep the list visible.
+  const listEnabled = socket.epoch > 0 && socket.status !== "connecting" && socket.status !== "blocked";
+  const list = useMessagingList(listConversations, { enabled: listEnabled });
+  const previousConnection = useRef({ epoch: socket.epoch, enabled: listEnabled });
   const incomingRequests = useRef(new Map());
   const visibleList = useMemo(
     () => ({
@@ -66,8 +69,11 @@ function MessagingWorkspace({ messaging }) {
     }
   }, [socket.status, list.clear, setDrafts]);
   useEffect(() => {
-    if (socket.epoch && socket.status === "connected") list.refresh();
-  }, [socket.epoch, socket.status, list.refresh]);
+    const previous = previousConnection.current;
+    previousConnection.current = { epoch: socket.epoch, enabled: listEnabled };
+    // The list hook owns initial loads. Only an already-enabled list needs reconnect recovery.
+    if (listEnabled && previous.enabled && socket.status === "connected" && socket.epoch > previous.epoch) list.refresh();
+  }, [socket.epoch, socket.status, listEnabled, list.refresh]);
   useEffect(() => socket.ingestConversations(list.rows), [list.rows, socket.ingestConversations]);
   useEffect(() => {
     [...new Set([...Object.keys(socket.latest), ...Object.keys(socket.readStates)])].forEach((id) => {
@@ -99,7 +105,7 @@ function MessagingWorkspace({ messaging }) {
   );
   const search = query.trim();
   const fetchRecipients = useCallback((page, signal) => searchRecipients(search, page, signal), [search]);
-  const recipients = useMessagingList(fetchRecipients, { enabled: tab === "new" && search.length >= 2, delay: 300 });
+  const recipients = useMessagingList(fetchRecipients, { enabled: tab === "new", delay: search ? 300 : 0 });
 
   useEffect(() => () => createRequest.current?.abort(), []);
 
@@ -144,16 +150,6 @@ function MessagingWorkspace({ messaging }) {
 
   return (
     <>
-      <div className={`messaging-connection messaging-connection-${socket.status}`} role="status">
-        <span className="messaging-connection-dot" aria-hidden="true" />
-        {
-          {
-            connecting: "Connecting to messaging…",
-            connected: "Connected · Sent means saved, not read",
-            reconnecting: "Connection interrupted. Reconnecting… Your drafts are kept while you stay signed in.",
-          }[socket.status]
-        }
-      </div>
       <div className={`messaging-layout ${selected != null ? "has-thread" : ""}`}>
         <ConversationSidebar
           tab={tab}

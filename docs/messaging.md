@@ -4,16 +4,18 @@ Open **Messages** from the main sidebar, or navigate to `/messages`. Conversatio
 
 ## Browsing and composing
 
-- **Chats** shows conversations ordered by latest activity. Search filters loaded names; **More conversations** loads additional pages. Incoming events update loaded previews/order and fetch metadata for previously unloaded conversations. Reconnecting refreshes the conversation list; manual list Refresh also reloads its first page.
-- **Staff** (or **+**) searches eligible staff after two trimmed characters with a 300 ms debounce. Selecting a colleague creates or reopens the existing one-to-one conversation. Availability means eligibility, not online presence.
+- **Chats** shows conversations ordered by latest activity. Search filters loaded names; **More conversations** loads additional pages. Incoming events update loaded previews/order and fetch metadata for previously unloaded conversations. Page entry loads the conversation list once after the socket has authenticated and subscribed. Opening Messages with an already-connected socket also loads it once. A later reconnection refreshes the list while retaining its visible rows; manual list Refresh also reloads its first page.
+- **Staff** (or **+**) immediately lists eligible staff alphabetically in pages of 25. Typing filters the full eligible directory by name with a 300 ms debounce; clearing the search restores the directory. **More staff** loads the next page of the current directory/search. Selecting a colleague creates or reopens the existing one-to-one conversation. Availability means eligibility, not online presence.
 - Opening a conversation loads its current participants and latest 50 saved messages. **Load older messages** uses the exclusive sequence cursor and preserves the reading position. History Refresh updates/fills the latest interval while retaining previously loaded history.
 - The composer accepts 1–10,000 UTF-16 code units, preserving whitespace/newlines; whitespace-only input is blocked. **Enter** sends, **Shift+Enter** adds a line, and IME composition does not submit. Repeated immediate submit events are guarded. Message text is rendered as React text, never HTML.
 - Drafts and pending sends belong to the authenticated messaging provider, so switching conversations, using mobile Back, or navigating to other authenticated pages does not discard them. Users can continue drafting during a network interruption, but new sends are disabled until connected. An unavailable participant keeps readable history with sending disabled.
-- The desktop conversation list remains beside the thread. On mobile only one pane is shown, with Back to conversations. Incoming messages scroll to the bottom when the user is already near it. When reading older content, the view stays in place and offers **Jump to latest messages**. Loading older history keeps its scroll anchor; resizing near the bottom keeps the newest content visible.
+- The messaging layout fills the available viewport below the page heading and above the application footer, with independently scrolling conversations and history. Compact contact rows, message bubbles and headers leave more room for content. The desktop conversation list remains beside the thread. On mobile only one pane is shown, with Back to conversations. Incoming messages scroll to the bottom when the user is already near it. When reading older content, the view stays in place and offers **Jump to latest messages**. Loading older history keeps its scroll anchor; resizing near the bottom keeps the newest content visible.
+
+Click the colleague’s name or avatar in the thread header to open a compact staff profile card. It shows the participant’s full name, initials, occupation (work role), primary staff email, primary staff phone, conversation office and messaging availability from the existing conversation response. Blank contact fields are hidden; permission roles and personal details are not displayed. Availability does not indicate online presence. Opening the card makes no additional API request. Close the card with its close button, Escape or a click outside.
 
 ## Connection and delivery states
 
-The connection indicator describes this screen's transport, not the other participant's online status:
+Healthy connections have no banner or status dot. Connecting/reconnecting feedback appears beside the composer only while needed; drafts remain editable and sending waits for a connection. Blocked connections retain the page warning and explicit Retry connection button. These states describe the messaging transport, not the other participant's online status:
 
 | State | Behaviour |
 | --- | --- |
@@ -22,7 +24,7 @@ The connection indicator describes this screen's transport, not the other partic
 | Reconnecting | Retry transport with exponential backoff from 1 second to a 30-second cap; retain drafts and failed-send identities |
 | Blocked | Stop automatic reconnect, clear private messaging state and show a session/admin message with an explicit connection retry |
 
-Each outgoing message has its own state:
+Each outgoing message has its own state. The **Sent** label has a tooltip explaining that it means saved, not read:
 
 | State | Meaning |
 | --- | --- |
@@ -58,6 +60,7 @@ The feature stays under `src/pages/Edge/components/Messaging`, separate from dem
 | `MessagesPage.js` | Page-local conversation selection, lists and live metadata/order; consumes the shared provider |
 | `ConversationSidebar.js` | Chats/Staff search, pages, names, previews and availability |
 | `ConversationThread.js` | Merge history/live/outbox rows, escaped content, send states and scroll behaviour |
+| `StaffProfileCard.js` | Header profile disclosure using authorised participant details; outside-click and keyboard dismissal |
 | `MessageComposer.js` | Text input, length checks, keyboard/IME handling and duplicate-submit guard |
 | `messagingSocket.js` | STOMP.js configuration, secure URL construction, subscriptions, heartbeats and reconnect policy |
 | `useReadTracking.js` | Caller-private authoritative snapshots, monotonic merging, pending read proposals, replay and errors |
@@ -123,3 +126,8 @@ An ACK, own message event or matching HTTP history row settles the same entry re
 
 
 Verification: a temporary DOM harness exercises the actual composer, conversation thread, socket/outbox hook, read tracking and HTTP history hook with controlled transport/API fixtures. Thirteen scenarios pass: duplicate-submit protection; Sending/Sent rendering; ACK/event deduplication and late errors; acknowledgement timeout explanations; same-UUID/text manual retry and double-retry prevention; definite/indeterminate errors; disconnect/reconnect without text replay; HTTP confirmation of failed sends; lost-ACK recovery; a 130-message recovery gap; publication exceptions; unopened-conversation failures; and failed HTTP recovery. Unmount also releases all acknowledgement timers. The production frontend build passes. Fixtures are temporary and do not contact databases or external services.
+
+
+## Deferred — immediate access-change UI
+
+There are no company-wide access-change socket events, access-revision tracking or immediate availability refreshes. The existing socket policy-close handling, private-state cleanup, backend eligibility checks and periodic access sweep remain. Staff search excludes unavailable staff on its next search/refresh. Existing conversations remain readable to the eligible participant, with sending disabled when refreshed metadata shows the colleague as unavailable. Manual refresh/reopening and normal reconnect recovery continue to load current metadata. Immediate updates are deferred because staff removal is infrequent; saved history is retained.
