@@ -3,12 +3,12 @@ import {
   Alert, Button, Card, CardBody, Input, Modal, ModalBody, ModalFooter, ModalHeader, Spinner, Table,
 } from "reactstrap";
 import {
-  deleteTaxInvoiceLetterhead, getTaxInvoiceLetterheadImage, getTaxInvoiceLetterheads, saveTaxInvoiceLetterhead,
+  getBankAccountList, deleteTaxInvoiceLetterhead, getTaxInvoiceLetterheadImage, getTaxInvoiceLetterheads, saveTaxInvoiceLetterhead,
 } from "pages/Edge/apis";
 import { TextInputField } from "pages/Edge/components/InputField";
 import Pagination from "../../Pagination";
 
-const emptyForm = { name: "", matterType: "", matterSubType: "", image: null };
+const emptyForm = { name: "", matterType: "", matterSubType: "", bankAccountId: "", image: null };
 const maxImageBytes = 2 * 1024 * 1024;
 const imageStyle = { maxWidth: "300px", maxHeight: "90px", width: "auto", height: "auto" };
 
@@ -24,6 +24,7 @@ const loadMatterCatalogue = () => {
 const TaxInvoiceLetterheadsTab = () => {
   const [matterTypes] = useState(loadMatterCatalogue);
   const [letterheads, setLetterheads] = useState([]);
+  const [banks, setBanks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [listError, setListError] = useState("");
@@ -39,8 +40,12 @@ const TaxInvoiceLetterheadsTab = () => {
     setLoading(true);
     setListError("");
     try {
-      const { data } = await getTaxInvoiceLetterheads();
-      setLetterheads(data);
+      const [heads, accounts] = await Promise.all([
+        getTaxInvoiceLetterheads(), getBankAccountList({ sortOn: "bankAccountName", sortType: "ASC" }),
+      ]);
+      if (!accounts.data?.success) throw new Error("Unable to load bank details.");
+      setLetterheads(heads.data);
+      setBanks(accounts.data.data?.bankAccountInfoDetailsList || []);
     } catch (error) {
       setListError(error.response?.data?.message || "Unable to load tax invoice letterheads.");
     } finally {
@@ -50,7 +55,7 @@ const TaxInvoiceLetterheadsTab = () => {
 
   useEffect(() => { load(); }, []);
 
-  const image = form?.image || preview?.image;
+  const image = form?.image || form?.savedImage || preview?.image;
   useEffect(() => {
     if (!image) {
       setPreviewUrl("");
@@ -67,14 +72,24 @@ const TaxInvoiceLetterheadsTab = () => {
   const typeFor = (value) => matterTypes.find((type) => type.value === value);
   const subTypes = typeFor(form?.matterType)?.subType || [];
 
-  const openForm = (letterhead = emptyForm) => {
+  const openForm = async (letterhead = emptyForm) => {
     setDialogError("");
     setForm({
       ...letterhead,
       matterType: letterhead.matterType || "",
       matterSubType: letterhead.matterSubType || "",
       image: null,
+      bankAccountId: letterhead.bankAccountId ?? "",
     });
+    if (letterhead.id) {
+      setBusy(true);
+      try {
+        const { data } = await getTaxInvoiceLetterheadImage(letterhead.id);
+        setForm((previous) => previous?.id === letterhead.id ? { ...previous, savedImage: data } : previous);
+      } catch {
+        setDialogError("Unable to preview the saved image. Leave the file blank to keep it.");
+      } finally { setBusy(false); }
+    }
   };
 
   const chooseImage = (event) => {
@@ -90,13 +105,14 @@ const TaxInvoiceLetterheadsTab = () => {
   };
 
   const save = async () => {
-    if (busy || !form?.name.trim() || (!form.id && !form.image)) return;
+    if (busy || !form?.name.trim() || !form.bankAccountId || (!form.id && !form.image)) return;
     setBusy(true);
     setDialogError("");
     const input = new FormData();
     input.append("name", form.name.trim());
     input.append("matterType", form.matterType);
     input.append("matterSubType", form.matterSubType);
+    input.append("bankAccountId", form.bankAccountId);
     if (form.image) input.append("image", form.image);
     try {
       await saveTaxInvoiceLetterhead(input, form.id);
@@ -154,7 +170,7 @@ const TaxInvoiceLetterheadsTab = () => {
       {loading && <div className="p-3" role="status"><Spinner size="sm" className="me-2" />Loading letterheads…</div>}
       <Table responsive striped hover className="mb-0">
         <thead>
-          <tr><th>Name</th><th>Matter Type</th><th>Matter Subtype</th><th>Actions</th></tr>
+          <tr><th>Name</th><th>Matter Type</th><th>Matter Subtype</th><th>Bank Details</th><th>Actions</th></tr>
         </thead>
         <tbody>
           {visible.map((letterhead) => {
@@ -164,6 +180,7 @@ const TaxInvoiceLetterheadsTab = () => {
                 <td>{letterhead.name}</td>
                 <td>{type?.display || letterhead.matterType || "Site default"}</td>
                 <td>{type?.subType?.find((item) => item.value === letterhead.matterSubType)?.display || letterhead.matterSubType || "All"}</td>
+                <td>{banks.find((bank) => bank.id === letterhead.bankAccountId)?.bankAccountName || "Not configured"}</td>
                 <td><div className="d-flex flex-wrap gap-2">
                   <Button size="sm" outline color="primary" disabled={busy || loading} onClick={() => openPreview(letterhead)}>Preview</Button>
                   <Button size="sm" outline color="primary" disabled={busy || loading} onClick={() => openForm(letterhead)}>Edit</Button>
@@ -176,7 +193,7 @@ const TaxInvoiceLetterheadsTab = () => {
             );
           })}
           {!loading && !listError && !visible.length && (
-            <tr><td colSpan={4} className="text-center text-muted py-4">No tax invoice letterheads configured.</td></tr>
+            <tr><td colSpan={5} className="text-center text-muted py-4">No tax invoice letterheads configured.</td></tr>
           )}
         </tbody>
       </Table>
@@ -224,14 +241,26 @@ const TaxInvoiceLetterheadsTab = () => {
                 />
               </div>
             </div>
-            <label className="form-label" htmlFor="invoice-letterhead-png">Letterhead Image (PNG)</label>
-            <Input id="invoice-letterhead-png" type="file" accept="image/png,.png" onChange={chooseImage} disabled={busy} />
-            <p className="form-text">Maximum 2 MiB. {form.id && "Leave blank to keep the current image."}</p>
-            {previewUrl && form.image && <img src={previewUrl} alt="Letterhead preview" style={imageStyle} />}
+            <div className="border-top mt-4 pt-4">
+              <h6>Logo</h6>
+              <label className="form-label" htmlFor="invoice-letterhead-png">Letterhead Image (PNG)</label>
+              <Input id="invoice-letterhead-png" type="file" accept="image/png,.png" onChange={chooseImage} disabled={busy} />
+              <p className="form-text">Maximum 2 MiB. {form.id && "Leave blank to keep the current image."}</p>
+              {previewUrl && <img src={previewUrl} alt="Letterhead preview" style={imageStyle} />}
+            </div>
+            <div className="border-top mt-4 pt-4">
+              <TextInputField type="select" name="profileBank" label="Bank Details" value={form.bankAccountId}
+                required disabled={busy}
+                onChange={(event) => setForm({ ...form, bankAccountId: event.target.value })}
+                optionArray={[{ label: "Select bank details", value: "" }, ...banks.map((bank) => ({
+                  label: [bank.bankAccountName, bank.bankName, bank.accountNumber && `ending ${bank.accountNumber.slice(-4)}`].filter(Boolean).join(" · "), value: bank.id,
+                }))]} />
+              {!banks.length && <Alert color="warning">Add bank details in Admin → Site Info before saving an invoice profile.</Alert>}
+            </div>
           </ModalBody>
           <ModalFooter>
             <Button color="light" disabled={busy} onClick={() => setForm(null)}>Cancel</Button>
-            <Button color="primary" disabled={busy || !form.name.trim() || (!form.id && !form.image)} onClick={save}>
+            <Button color="primary" disabled={busy || !form.name.trim() || !form.bankAccountId || (!form.id && !form.image)} onClick={save}>
               {busy ? "Saving…" : "Save"}
             </Button>
           </ModalFooter>
