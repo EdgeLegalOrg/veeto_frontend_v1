@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import { confirmsPending, mergeMessages, normalizeMessage } from "./messageState";
 import { createMessagingSocket, validMessagingToken } from "./messagingSocket";
 import useReadTracking from "./useReadTracking";
+import useMessageArchiving from "./useMessageArchiving";
 
 const empty = () => ({ live: {}, pending: [], latest: {} });
 const ACK_TIMEOUT = 15000;
@@ -15,6 +16,8 @@ export default function useMessagingSocket(scope) {
   const current = useRef(data);
   const transport = useRef(null);
   const readTracking = useReadTracking(scope, transport);
+  const archiving = useMessageArchiving();
+  const { ingestArchives, resetArchives, forgetArchives } = archiving;
   const {
     receive: receiveReadState,
     error: receiveReadError,
@@ -36,12 +39,13 @@ export default function useMessagingSocket(scope) {
   const block = useCallback(() => {
     blocked.current = true;
     resetReads();
+    resetArchives();
     transport.current?.deactivate({ force: true });
     timers.current.forEach(clearTimeout);
     timers.current.clear();
     update(() => empty());
     setConnection((value) => ({ ...value, status: "blocked" }));
-  }, [update, resetReads]);
+  }, [update, resetReads, resetArchives]);
 
   const confirm = useCallback(
     (rows, announce = false) => {
@@ -158,7 +162,9 @@ export default function useMessagingSocket(scope) {
         },
         onEvent: (queue, event) => {
           if (disposed || terminal || blocked.current) return;
-          if (queue === "events" && event.type === "READ_STATE_UPDATED") {
+          if (queue === "events" && event.type === "MESSAGE_ARCHIVE_UPDATED") {
+            ingestArchives([event.archiveState]);
+          } else if (queue === "events" && event.type === "READ_STATE_UPDATED") {
             receiveReadState(event.readState);
           } else if (queue === "errors" && event.type === "READ_POSITION_ERROR") {
             receiveReadError(event);
@@ -220,6 +226,7 @@ export default function useMessagingSocket(scope) {
     readConnected,
     readClosed,
     receiveReadState,
+    ingestArchives,
     receiveReadError,
   ]);
 
@@ -251,6 +258,7 @@ export default function useMessagingSocket(scope) {
   const forgetConversation = useCallback(
     (id) => {
       forgetReadState(id);
+      forgetArchives(id);
       current.current.pending.filter((row) => String(row.conversationId) === String(id)).forEach((row) => clearTimer(row.clientRequestId));
       update((value) => {
         const live = { ...value.live },
@@ -260,11 +268,12 @@ export default function useMessagingSocket(scope) {
         return { live, latest, pending: value.pending.filter((row) => String(row.conversationId) !== String(id)) };
       });
     },
-    [clearTimer, update, forgetReadState],
+    [clearTimer, update, forgetReadState, forgetArchives],
   );
   return {
     ...data,
     ...connection,
+    ...archiving,
     readStates: readTracking.readStates,
     readErrors: readTracking.readErrors,
     ingestConversations: readTracking.ingestConversations,

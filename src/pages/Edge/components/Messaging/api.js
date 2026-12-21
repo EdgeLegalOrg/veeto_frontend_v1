@@ -20,9 +20,9 @@ export const startConversation = (recipientUserId, signal) =>
 export const getConversation = (id, signal) =>
   API.get(`/api/messaging/conversations/${id}`, { params: { requestId: uuidv4() }, signal }).then(envelope);
 
-export const getHistory = (id, beforeSequence, signal) =>
+export const getHistory = (id, beforeSequence, signal, archivedOnly = false) =>
   API.get(`/api/messaging/conversations/${id}/messages`, {
-    params: { requestId: uuidv4(), pageSize: 50, ...(beforeSequence == null ? {} : { beforeSequence }) },
+    params: { requestId: uuidv4(), pageSize: 50, archivedOnly, ...(beforeSequence == null ? {} : { beforeSequence }) },
     signal,
   }).then(envelope);
 
@@ -48,3 +48,10 @@ export const messagingError = (error) => {
 /** Used only for display; the backend independently verifies both canonical and participant membership. */
 export const otherParticipant = (conversation, userId) =>
   conversation?.participants?.find((person) => String(person.userId) !== String(userId));
+
+/** Personal task archive; the server resolves the acting user from authentication. */
+export const changeMessageArchive = (conversationId, messageId, archived, signal) => {
+  const url = `/api/messaging/conversations/${conversationId}/messages/${messageId}/archive`;
+  const options = { params: { requestId: uuidv4() }, signal };
+  return (archived ? API.put(url, null, options) : API.delete(url, options)).then(envelope);
+};

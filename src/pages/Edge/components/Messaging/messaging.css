@@ -307,9 +307,12 @@
 .veeto-messages .messaging-bubble {
   /* Keep absolutely positioned screen-reader labels inside the scroll pane. */
   position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
   max-width: 100%;
-  padding: 0.5rem 0.85rem;
-  border-radius: 0.2rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.25rem;
   background: var(--vz-light, #f3f6f9);
   box-shadow: 0 5px 10px rgb(30 32 37 / 8%);
 }
@@ -325,6 +328,9 @@
   margin-top: 0.3rem;
 }
 .veeto-messages .messaging-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -369,7 +375,7 @@
     max-width: calc(100% - 36px);
   }
   .veeto-messages .messaging-bubble {
-    padding: 0.5rem 0.75rem;
+    padding: 0.4rem 0.65rem;
   }
 }
 
@@ -433,4 +439,56 @@
   flex-basis: auto;
   align-self: center;
   font-size: 0.7rem;
+}
+
+/* Keep task actions compact and aligned with the first line of text. */
+.veeto-messages .messaging-message-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+  margin-right: -0.25rem;
+}
+.veeto-messages .messaging-message-menu-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 1.4em;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: 1;
+  text-decoration: none;
+}
+.veeto-messages .messaging-message-menu-button > i {
+  font-size: 0.875rem;
+  line-height: 1;
+}
+.veeto-messages .messaging-message-menu-button:hover {
+  color: inherit;
+  background: rgb(0 0 0 / 5%);
+}
+/* Portaled into body, outside .veeto-messages; override legacy .dropdown-menu { min-width: 300% }. */
+.dropdown-menu.messaging-message-menu {
+  min-width: 9rem;
+  width: max-content;
+  max-width: min(16rem, calc(100vw - 1rem));
+}
+.veeto-messages .messaging-view-filter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-shrink: 0;
+}
+@media (max-width: 767.98px) {
+  .veeto-messages .messaging-thread-header {
+    flex-wrap: wrap;
+  }
+  .veeto-messages .messaging-view-filter {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
 }

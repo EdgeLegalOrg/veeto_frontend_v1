@@ -61,8 +61,10 @@ The feature stays under `src/pages/Edge/components/Messaging`, separate from dem
 | `ConversationSidebar.js` | Chats/Staff search, pages, names, previews and availability |
 | `ConversationThread.js` | Merge history/live/outbox rows, escaped content, send states and scroll behaviour |
 | `StaffProfileCard.js` | Header profile disclosure using authorised participant details; outside-click and keyboard dismissal |
+| `MessageActions.js` | Accessible three-dot Archive/Restore menu, portalled outside the scrolling history |
 | `MessageComposer.js` | Text input, length checks, keyboard/IME handling and duplicate-submit guard |
 | `messagingSocket.js` | STOMP.js configuration, secure URL construction, subscriptions, heartbeats and reconnect policy |
+| `useMessageArchiving.js` | Caller-private archive states, revision ordering, mutations, per-message feedback and scope cleanup |
 | `useReadTracking.js` | Caller-private authoritative snapshots, monotonic merging, pending read proposals, replay and errors |
 | `useVisibleReadPosition.js` | Debounced focus/visibility/scroll gating for saved-message read updates |
 | `readState.js` | Snapshot validation/version comparison and contiguous saved-sequence calculation |
@@ -131,3 +133,15 @@ Verification: a temporary DOM harness exercises the actual composer, conversatio
 ## Deferred — immediate access-change UI
 
 There are no company-wide access-change socket events, access-revision tracking or immediate availability refreshes. The existing socket policy-close handling, private-state cleanup, backend eligibility checks and periodic access sweep remain. Staff search excludes unavailable staff on its next search/refresh. Existing conversations remain readable to the eligible participant, with sending disabled when refreshed metadata shows the colleague as unavailable. Manual refresh/reopening and normal reconnect recovery continue to load current metadata. Immediate updates are deferred because staff removal is infrequent; saved history is retained.
+
+## Personal message/task archive
+
+Each saved message has a vertical three-dot menu containing **Archive** (or **Restore** in the archive view). The **Active / Archived** toggle buttons are in the selected conversation's header beside Refresh. They change that conversation's message view, not which staff are eligible. On narrow screens the toggle wraps within the header, so the view can change without returning to the contact panel. **Active** hides that user's archived messages; **Archived** lists them with **Restore**. This is a personal task list, not a shared completion status or conversation archive. Either participant can archive their own copy of a sent or received message. The other participant's view and unread counts remain unchanged. Shared message text, identity, sequence, timestamps and future attachment references are retained. New messages remain active independently.
+
+The archive view has its own server-side cursor pagination and hides the composer. Switching views preserves the draft. Active uses complete paged history internally so sequence-gap recovery/read tracking remain correct; a page containing only archived messages can show an empty active window with **Load older messages** still available. Refresh/reconnect rechecks the loaded history interval, including archive changes on older loaded messages. Archived views never advance read positions. Archiving itself does not mark a message read.
+
+HTTP PUT/DELETE `/api/messaging/conversations/{conversationId}/messages/{messageId}/archive` archive/restore the authenticated user's copy. History returns caller-private `archiveStates`; `archivedOnly=true` requests the archive view. Mutations wait for success, show per-message errors and can be retried. Saved revisions ensure delayed HTTP/socket results cannot undo a newer restore. `MESSAGE_ARCHIVE_UPDATED` reaches only that user's private company/office connections, synchronising their tabs. Normal reconnect/history loading recovers missed events. Opening another user's copy never receives these archive states.
+
+Backend deployment must first apply `2026-12-21-messaging-message-archives.sql`. No SharePoint operation or read-receipt feature is introduced.
+
+Manual acceptance: archive one received message and one sent message, check Active/Archived and Restore, reload, switch threads, reconnect after changing an older loaded message in another tab, and verify a second participant still sees the unchanged messages with their own independent archive list. Check long archived lists with **Load older messages**, failed mutation retry, retained drafts and unavailable participants' readable history.

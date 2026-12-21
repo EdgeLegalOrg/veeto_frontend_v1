@@ -18,6 +18,7 @@ function MessagingWorkspace({ messaging }) {
   const [tab, setTab] = useState("conversations");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(null);
+  const [archivedOnly, setArchivedOnly] = useState(false);
   const [starting, setStarting] = useState(null);
   const [startError, setStartError] = useState("");
   const createRequest = useRef(null);
@@ -58,6 +59,7 @@ function MessagingWorkspace({ messaging }) {
     if (socket.status === "blocked") {
       list.clear();
       setSelected(null);
+      setArchivedOnly(false);
       setDrafts({});
       setQuery("");
       setTab("conversations");
@@ -181,6 +183,8 @@ function MessagingWorkspace({ messaging }) {
             draft={drafts[selected] || ""}
             onDraftChange={(text) => setDrafts((value) => ({ ...value, [selected]: text }))}
             onDenied={onDenied}
+            archivedOnly={archivedOnly}
+            setArchivedOnly={setArchivedOnly}
           />
         ) : (
           <section className="messaging-empty messaging-thread" aria-label="No conversation selected">

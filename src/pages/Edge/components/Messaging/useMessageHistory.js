@@ -15,11 +15,11 @@ const initial = () => ({
 });
 
 /** Keep an HTTP high-water mark independently of live events so reconnect cannot skip a history gap. */
-export default function useMessageHistory(id, { epoch, onConfirmed, onDenied, onReadState }) {
+export default function useMessageHistory(id, { epoch, onConfirmed, onDenied, onReadState, onArchiveState, archivedOnly = false }) {
   const [state, setState] = useState(initial);
   const current = useRef(state);
-  const callbacks = useRef({ onConfirmed, onDenied, onReadState });
-  callbacks.current = { onConfirmed, onDenied, onReadState };
+  const callbacks = useRef({ onConfirmed, onDenied, onReadState, onArchiveState });
+  callbacks.current = { onConfirmed, onDenied, onReadState, onArchiveState };
   const request = useRef({ generation: 0, controller: null, busy: false });
   const change = useCallback((fn) => {
     current.current = fn(current.current);
@@ -36,20 +36,22 @@ export default function useMessageHistory(id, { epoch, onConfirmed, onDenied, on
       request.current.controller = controller;
       request.current.busy = true;
       const before = current.current;
-      const anchor = before.messages.length ? before.messages[before.messages.length - 1].sequence : 0;
+      const anchor = before.messages.length ? before.messages[0].sequence : 0;
       change((value) => ({ ...value, loading: !older, loadingOlder: older, error: "", olderError: "" }));
       try {
-        const [details, first] = await Promise.all([getConversation(id, controller.signal), getHistory(id, cursor, controller.signal)]);
+        const [details, first] = await Promise.all([getConversation(id, controller.signal), getHistory(id, cursor, controller.signal, archivedOnly)]);
         let page = first.data;
+        const archiveStates = [...(page.archiveStates || [])];
         let incoming = mergeMessages([], page.messages);
-        // Latest 50 alone is insufficient after a long disconnect. Follow exclusive cursors
-        // until reaching the last HTTP-confirmed sequence (or exhausting an initially empty thread).
+        // Refresh the loaded interval, including personal archive changes made in another tab.
+        // Immutable messages stay ordered by sequence; filtered archive history can also lose restored rows.
         while (!older && before.loaded && page.hasMore && incoming.length && incoming[0].sequence > anchor) {
           const next = page.nextBeforeSequence;
           if (!Number.isSafeInteger(next) || next <= 0 || next >= incoming[0].sequence + 1)
             throw new Error("Message history could not be recovered. Please retry.");
-          const body = await getHistory(id, next, controller.signal);
+          const body = await getHistory(id, next, controller.signal, archivedOnly);
           const added = mergeMessages([], body.data.messages);
+          archiveStates.push(...(body.data.archiveStates || []));
           if (!added.length || added[added.length - 1].sequence >= next)
             throw new Error("Message history could not be recovered. Please retry.");
           incoming = mergeMessages(incoming, added);
@@ -60,7 +62,7 @@ export default function useMessageHistory(id, { epoch, onConfirmed, onDenied, on
           const preserveCursor = !older && value.messages.length && incoming.length && value.messages[0].sequence < incoming[0].sequence;
           return {
             conversation: details.data,
-            messages: mergeMessages(value.messages, incoming),
+            messages: older ? mergeMessages(value.messages, incoming) : incoming,
             hasMore: preserveCursor ? value.hasMore : page.hasMore,
             cursor: preserveCursor ? value.cursor : page.nextBeforeSequence,
             loading: false,
@@ -70,6 +72,7 @@ export default function useMessageHistory(id, { epoch, onConfirmed, onDenied, on
             olderError: "",
           };
         });
+        callbacks.current.onArchiveState?.(archiveStates);
         callbacks.current.onConfirmed(incoming);
         callbacks.current.onReadState?.([details.data]);
         return true;
@@ -92,7 +95,7 @@ export default function useMessageHistory(id, { epoch, onConfirmed, onDenied, on
         if (generation === request.current.generation) request.current.busy = false;
       }
     },
-    [id, change],
+    [id, change, archivedOnly],
   );
 
   useEffect(() => {

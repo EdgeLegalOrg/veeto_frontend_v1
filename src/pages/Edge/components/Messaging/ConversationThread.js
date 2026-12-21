@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, Spinner } from "reactstrap";
+import { Button, FormGroup, Input, Spinner } from "reactstrap";
 import { formatDateTimeFunc } from "../../utils/utilFunc";
 import { otherParticipant } from "./api";
 import { MessagingAvatar, MessagingNotice } from "./ConversationSidebar";
 import MessageComposer from "./MessageComposer";
+import MessageActions from "./MessageActions";
 import StaffProfileCard from "./StaffProfileCard";
 import { mergeMessages } from "./messageState";
 import useMessageHistory from "./useMessageHistory";
@@ -13,20 +14,26 @@ import { contiguousReadSequence } from "./readState";
 const EMPTY = [];
 
 /** Conversation-scoped HTTP history merges with workspace-owned events and pending sends. */
-export default function ConversationThread({ id, userId, onBack, socket, draft, onDraftChange, onDenied }) {
+function ConversationMessages({ id, userId, onBack, socket, draft, onDraftChange, onDenied, archivedOnly, setArchivedOnly }) {
   const history = useMessageHistory(id, {
     epoch: socket.epoch,
     onConfirmed: socket.confirm,
     onDenied,
     onReadState: socket.ingestConversations,
+    onArchiveState: socket.ingestArchives,
+    archivedOnly,
   });
-  const live = socket.live[id] || EMPTY;
+  const live = archivedOnly ? EMPTY : socket.live[id] || EMPTY;
   const messages = useMemo(
-    () => (history.conversation ? mergeMessages(history.messages, live) : []),
+    () => (history.conversation
+      ? mergeMessages(history.messages, live.filter((row) => row.sequence > (history.messages[history.messages.length - 1]?.sequence || 0)))
+      : []),
     [history.conversation, history.messages, live],
   );
   const pending = useMemo(() => socket.pending.filter((row) => String(row.conversationId) === String(id)), [socket.pending, id]);
-  const rows = useMemo(() => (history.conversation ? [...messages, ...pending] : []), [history.conversation, messages, pending]);
+  const rows = useMemo(() => history.conversation
+    ? [...messages, ...(archivedOnly ? [] : pending)].filter((row) => Boolean(socket.archiveStates[row.id]?.archivedAt) === archivedOnly)
+    : [], [history.conversation, messages, pending, archivedOnly, socket.archiveStates]);
   const viewport = useRef(null);
   const scrollAction = useRef({ type: "bottom" });
   const nearBottom = useRef(true);
@@ -37,7 +44,7 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
   const readSequence = contiguousReadSequence(history.messages, messages);
   const readState = socket.readStates[id];
   const readError = socket.readErrors[id];
-  const readyToRead = history.loaded && !history.loading && !history.loadingOlder && !history.error && socket.status === "connected";
+  const readyToRead = !archivedOnly && history.loaded && !history.loading && !history.loadingOlder && !history.error && socket.status === "connected";
   useVisibleReadPosition({
     id,
     sequence: readSequence,
@@ -104,6 +111,19 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
           <i className="ri-arrow-left-line" aria-hidden="true" />
         </Button>
         <StaffProfileCard person={other} siteName={history.conversation?.siteName} />
+        <div className="messaging-view-filter">
+          <p className="mb-0">Archived Messages</p>
+          <FormGroup switch className="mb-0">
+            <Input
+              type="switch"
+              role="switch"
+              checked={archivedOnly}
+              onChange={(e) => setArchivedOnly(e.target.checked)}
+              aria-label="Archived Messages"
+              size="md"
+            />
+          </FormGroup>
+        </div>
         <Button
           className="messaging-thread-action"
           color="link"
@@ -164,8 +184,8 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
         {history.loaded && !history.error && !rows.length && (
           <div className="messaging-empty">
             <i className="ri-chat-1-line display-5 text-muted" aria-hidden="true" />
-            <h5 className="mt-3">No messages yet</h5>
-            <p className="text-muted">Send a message to start the conversation.</p>
+            <h5 className="mt-3">{archivedOnly ? "No archived messages" : "No active messages in this history"}</h5>
+            <p className="text-muted">{archivedOnly ? "Messages you archive will appear here." : history.hasMore ? "Load older messages to see more, or open Archived." : "Send a message or restore one from Archived."}</p>
           </div>
         )}
         <ol className="list-unstyled mb-0">
@@ -194,6 +214,14 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
                       <span className="visually-hidden">{senderName}: </span>
                       {/* React escapes plain text, including optimistic messages and private error descriptions. */}
                       <div className="messaging-text">{message.text}</div>
+                      {message.id != null && (
+                        <MessageActions
+                          archived={archivedOnly}
+                          busy={Boolean(socket.archiveBusy[message.id])}
+                          senderName={senderName}
+                          onArchive={() => socket.setMessageArchived(id, message.id, !archivedOnly)}
+                        />
+                      )}
                     </div>
                     <div className="messaging-message-meta">
                       <time
@@ -213,6 +241,9 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
                         </span>
                       )}
                     </div>
+                    {socket.archiveErrors[message.id] && (
+                      <div className="small text-danger mt-1" role="alert">{socket.archiveErrors[message.id]}</div>
+                    )}
                     {message.error && (
                       <div
                         className={`small messaging-send-error ${status === "failed" ? "text-danger" : "text-warning-emphasis"}`}
@@ -239,7 +270,7 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
           })}
         </ol>
       </div>
-      {newMessages && (
+      {newMessages && !archivedOnly && (
         <div className="messaging-new-messages">
           <Button
             color="primary"
@@ -254,14 +285,19 @@ export default function ConversationThread({ id, userId, onBack, socket, draft, 
           </Button>
         </div>
       )}
-      <MessageComposer
+      {!archivedOnly && <MessageComposer
         value={draft}
         onChange={onDraftChange}
         onSend={send}
         disabled={!available}
         canSend={socket.status === "connected"}
         connectionStatus={socket.status}
-      />
+      />}
     </section>
   );
+}
+
+/** Changing task views remounts only history; shared drafts and personal archive state remain intact. */
+export default function ConversationThread(props) {
+  return <ConversationMessages key={props.archivedOnly ? "archived" : "active"} {...props} />;
 }
