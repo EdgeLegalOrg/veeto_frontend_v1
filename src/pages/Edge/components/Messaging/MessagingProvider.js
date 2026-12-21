@@ -75,5 +75,5 @@ export function MessagingProvider({ children }) {
   );
 }
 
-/** Shared connection/read state is also available to the future Messages navigation badge. */
+/** Shared connection/read state drives the Messages navigation badge across authenticated routes. */
 export const useMessaging = () => useContext(MessagingContext);

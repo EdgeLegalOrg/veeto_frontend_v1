@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import { confirmsPending, mergeMessages, normalizeMessage } from "./messageState";
 import { createMessagingSocket, validMessagingToken } from "./messagingSocket";
 import useReadTracking from "./useReadTracking";
+import useUnreadSummary from "./useUnreadSummary";
 import useMessageArchiving from "./useMessageArchiving";
 
 const empty = () => ({ live: {}, pending: [], latest: {} });
@@ -26,6 +27,8 @@ export default function useMessagingSocket(scope) {
     reset: resetReads,
     forget: forgetReadState,
   } = readTracking;
+  const unreadReady = useUnreadSummary(scope, connection, receiveReadState, resetReads);
+  const unreadTotal = Object.values(readTracking.readStates).reduce((total, state) => total + state.unreadCount, 0);
   const blocked = useRef(false);
   const timers = useRef(new Map());
   const update = useCallback((change) => {
@@ -275,6 +278,8 @@ export default function useMessagingSocket(scope) {
     ...connection,
     ...archiving,
     readStates: readTracking.readStates,
+    unreadReady,
+    unreadTotal,
     readErrors: readTracking.readErrors,
     ingestConversations: readTracking.ingestConversations,
     markRead: readTracking.markRead,

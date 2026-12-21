@@ -55,3 +55,7 @@ export const changeMessageArchive = (conversationId, messageId, archived, signal
   const options = { params: { requestId: uuidv4() }, signal };
   return (archived ? API.put(url, null, options) : API.delete(url, options)).then(envelope);
 };
+
+/** All-conversation caller-private baseline; never derive a navigation total from one list page. */
+export const getUnreadSummary = (signal) =>
+  API.get("/api/messaging/conversations/unread", { params: { requestId: uuidv4() }, signal }).then(envelope);

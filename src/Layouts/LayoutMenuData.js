@@ -17,6 +17,8 @@ import { checkHasPermission } from "pages/Edge/utils/utilFunc";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import UnreadMessageBadge from "../pages/Edge/components/Messaging/UnreadMessageBadge";
+
 const Navdata = () => {
   const history = useNavigate();
   //state data
@@ -227,6 +229,7 @@ const Navdata = () => {
     {
       id: "Messages",
       label: "Messages",
+      badge: <UnreadMessageBadge />,
       icon: "ri-message-3-line",
       link: "/messages",
       show: true,

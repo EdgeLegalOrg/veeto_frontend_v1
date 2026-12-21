@@ -48,7 +48,7 @@ The provider stays mounted across authenticated routes, including pages outside 
 
 HTTP 401/403 history denials clear the workspace and stop its connection. A conversation-specific 404 clears its displayed content and pending entries. No frontend-only state can override backend participant/site checks.
 
-Live delivery is best effort. Offline events are not durable, and Part 8 adds caller-private unread counts below; recipient-facing read receipts, typing indicators, attachments and messaging notifications remain separate.
+Live delivery is best effort. Offline events are not durable, and Part 8 adds caller-private unread counts below; recipient-facing read receipts and typing indicators remain deferred, and attachments remain separate. Workflow-style messaging notifications are out of scope.
 
 ## Implementation
 
@@ -65,6 +65,8 @@ The feature stays under `src/pages/Edge/components/Messaging`, separate from dem
 | `MessageComposer.js` | Text input, length checks, keyboard/IME handling and duplicate-submit guard |
 | `messagingSocket.js` | STOMP.js configuration, secure URL construction, subscriptions, heartbeats and reconnect policy |
 | `useMessageArchiving.js` | Caller-private archive states, revision ordering, mutations, per-message feedback and scope cleanup |
+| `UnreadMessageBadge.js` | Shared menu unread indicator with visual cap and full accessible count |
+| `useUnreadSummary.js` | Complete baseline after connection/reconnect, stale-response protection and bounded startup retries |
 | `useReadTracking.js` | Caller-private authoritative snapshots, monotonic merging, pending read proposals, replay and errors |
 | `useVisibleReadPosition.js` | Debounced focus/visibility/scroll gating for saved-message read updates |
 | `readState.js` | Snapshot validation/version comparison and contiguous saved-sequence calculation |
@@ -116,7 +118,7 @@ Temporary headless Chrome checks use the actual route component, provider, messa
 
 ## Follow-up requirements — not implemented in Part 7
 
-1. **Messages navigation badge.** Show the caller's unread total on the Messages menu/tab option, including while browsing other pages. Reuse this provider's private read events, but obtain an authoritative all-conversation baseline on connection/reconnection; do not sum only a loaded list page or treat a socket event as a read. Clear it on logout/scope changes. A shared summary API and the visible navigation badge remain pending.
+1. **Messages navigation badge (implemented).** Show the caller's unread total on the Messages menu/tab option, including while browsing other pages. Reuse this provider's private read events, but obtain an authoritative all-conversation baseline on connection/reconnection; do not sum only a loaded list page or treat a socket event as a read. Clear it on logout/scope changes. Implemented through `GET /api/messaging/conversations/unread` and the shared provider; the badge is visible across authenticated pages.
 2. **Save a message attachment to a matter.** After attachment messaging exists, let a participant choose an accessible matter and destination folder/root. The backend must independently verify access to the conversation attachment and permission to add files to the target matter. Create an independent matter attachment with retry protection and uploader/audit attribution; preserve the original message attachment and conversation privacy. Explain that the saved copy becomes available to authorised matter users. Do not implement this as an unrestricted storage URL or a move that breaks the message. Storage-copy strategy and target-site rules must be agreed with the attachment implementation. This action and its APIs remain pending.
 
 
@@ -145,3 +147,11 @@ HTTP PUT/DELETE `/api/messaging/conversations/{conversationId}/messages/{message
 Backend deployment must first apply `2026-12-21-messaging-message-archives.sql`. No SharePoint operation or read-receipt feature is introduced.
 
 Manual acceptance: archive one received message and one sent message, check Active/Archived and Restore, reload, switch threads, reconnect after changing an older loaded message in another tab, and verify a second participant still sees the unchanged messages with their own independent archive list. Check long archived lists with **Load older messages**, failed mutation retry, retained drafts and unavailable participants' readable history.
+
+## Messages navigation unread badge
+
+The **Messages** menu item shows the current user's total unread incoming messages across all conversations in the selected office, including conversations beyond the first list page. It is hidden at zero and visually capped at `99+`; its accessible label/title contains the full count. Vertical, horizontal and two-column navigation use the same badge component. The provider stays connected while users browse other authenticated pages.
+
+After subscriptions are established, `GET /api/messaging/conversations/unread` loads every caller-private read snapshot in one aggregate query. The frontend merges this baseline with live `READ_STATE_UPDATED` events using monotonic sequence coordinates, so late HTTP responses cannot undo newer reads. Reading in another tab updates the count everywhere. Reconnect reloads the baseline. Logout, user/site changes and blocked access clear/hide the old badge. Failed baseline requests retry twice with short delays, then wait for the next connection; there is no periodic API polling. No incomplete list-page sum is displayed before the initial baseline succeeds. Own messages and archive actions do not add unread messages; background receipt does not mark them read.
+
+By product decision, workflow-style in-system messaging notifications, notification records and email alerts are not required. The unread badge supplies the background message indicator.
