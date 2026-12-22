@@ -87,7 +87,11 @@ export default function useMessagingSocket(scope) {
         client.publish({
           destination: `/app/messaging/conversations/${pending.conversationId}/messages`,
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ clientRequestId: pending.clientRequestId, text: pending.text }),
+          body: JSON.stringify({
+            clientRequestId: pending.clientRequestId,
+            text: pending.text,
+            attachmentIds: pending.attachmentIds || [],
+          }),
         });
       } catch {
         update((value) => ({
@@ -234,12 +238,14 @@ export default function useMessagingSocket(scope) {
   ]);
 
   const send = useCallback(
-    (conversationId, text) => {
+    (conversationId, text, attachments = []) => {
       if (!text.trim() || text.length > 10000 || !transport.current?.connected || !validMessagingToken(scope.token)) return false;
       const pending = {
         conversationId,
         clientRequestId: uuidv4(),
         text,
+        attachments: attachments.map((file) => ({ ...file })),
+        attachmentIds: attachments.map((file) => file.id),
         senderUserId: scope.userId,
         createdAt: new Date().toISOString(),
         status: "sending",

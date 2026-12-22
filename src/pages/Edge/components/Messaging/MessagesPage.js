@@ -7,6 +7,7 @@ import useMessagingList from "./useMessagingList";
 import { useMessaging } from "./MessagingProvider";
 import { getConversation, listConversations, messagingError, searchRecipients, startConversation } from "./api";
 import "./messaging.css";
+import { isFileDrag } from "./attachmentUtils";
 
 function MessagingWorkspace({ messaging }) {
   const {
@@ -14,6 +15,7 @@ function MessagingWorkspace({ messaging }) {
     socket,
     drafts,
     setDrafts,
+    attachmentDrafts,
   } = messaging;
   const [tab, setTab] = useState("conversations");
   const [query, setQuery] = useState("");
@@ -96,6 +98,7 @@ function MessagingWorkspace({ messaging }) {
   const onDenied = useCallback(
     (id, status) => {
       socket.forgetConversation(id);
+      attachmentDrafts.clear(id);
       setDrafts((value) => {
         const next = { ...value };
         delete next[id];
@@ -103,7 +106,7 @@ function MessagingWorkspace({ messaging }) {
       });
       if (status === 401 || status === 403) socket.block();
     },
-    [socket.forgetConversation, socket.block, setDrafts],
+    [socket.forgetConversation, socket.block, setDrafts, attachmentDrafts.clear],
   );
   const search = query.trim();
   const fetchRecipients = useCallback((page, signal) => searchRecipients(search, page, signal), [search]);
@@ -187,7 +190,19 @@ function MessagingWorkspace({ messaging }) {
             setArchivedOnly={setArchivedOnly}
           />
         ) : (
-          <section className="messaging-empty messaging-thread" aria-label="No conversation selected">
+          <section
+            className="messaging-empty messaging-thread"
+            aria-label="No conversation selected"
+            onDragOver={(event) => {
+              if (isFileDrag(event)) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "none";
+              }
+            }}
+            onDrop={(event) => {
+              if (isFileDrag(event)) event.preventDefault();
+            }}
+          >
             <i className="ri-discuss-line display-4 text-muted" aria-hidden="true" />
             <h5 className="mt-3">Choose a conversation</h5>
             <p className="text-muted px-3">Select a conversation or find a colleague to start one.</p>

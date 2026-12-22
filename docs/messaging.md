@@ -48,7 +48,7 @@ The provider stays mounted across authenticated routes, including pages outside 
 
 HTTP 401/403 history denials clear the workspace and stop its connection. A conversation-specific 404 clears its displayed content and pending entries. No frontend-only state can override backend participant/site checks.
 
-Live delivery is best effort. Offline events are not durable, and Part 8 adds caller-private unread counts below; recipient-facing read receipts and typing indicators remain deferred, and attachments remain separate. Workflow-style messaging notifications are out of scope.
+Live delivery is best effort. Offline events are not durable, and Part 8 adds caller-private unread counts below; recipient-facing read receipts and typing indicators remain deferred, and attachment uploads/downloads are described below. Workflow-style messaging notifications are out of scope.
 
 ## Implementation
 
@@ -138,7 +138,7 @@ There are no company-wide access-change socket events, access-revision tracking 
 
 ## Personal message/task archive
 
-Each saved message has a vertical three-dot menu containing **Archive** (or **Restore** in the archive view). The **Active / Archived** toggle buttons are in the selected conversation's header beside Refresh. They change that conversation's message view, not which staff are eligible. On narrow screens the toggle wraps within the header, so the view can change without returning to the contact panel. **Active** hides that user's archived messages; **Archived** lists them with **Restore**. This is a personal task list, not a shared completion status or conversation archive. Either participant can archive their own copy of a sent or received message. The other participant's view and unread counts remain unchanged. Shared message text, identity, sequence, timestamps and future attachment references are retained. New messages remain active independently.
+Each saved message has a vertical three-dot menu containing **Archive** (or **Restore** in the archive view). The **Active / Archived** toggle buttons are in the selected conversation's header beside Refresh. They change that conversation's message view, not which staff are eligible. On narrow screens the toggle wraps within the header, so the view can change without returning to the contact panel. **Active** hides that user's archived messages; **Archived** lists them with **Restore**. This is a personal task list, not a shared completion status or conversation archive. Either participant can archive their own copy of a sent or received message. The other participant's view and unread counts remain unchanged. Shared message text, identity, sequence, timestamps and attachment references are retained. New messages remain active independently.
 
 The archive view has its own server-side cursor pagination and hides the composer. Switching views preserves the draft. Active uses complete paged history internally so sequence-gap recovery/read tracking remain correct; a page containing only archived messages can show an empty active window with **Load older messages** still available. Refresh/reconnect rechecks the loaded history interval, including archive changes on older loaded messages. Archived views never advance read positions. Archiving itself does not mark a message read.
 
@@ -155,3 +155,43 @@ The **Messages** menu item shows the current user's total unread incoming messag
 After subscriptions are established, `GET /api/messaging/conversations/unread` loads every caller-private read snapshot in one aggregate query. The frontend merges this baseline with live `READ_STATE_UPDATED` events using monotonic sequence coordinates, so late HTTP responses cannot undo newer reads. Reading in another tab updates the count everywhere. Reconnect reloads the baseline. Logout, user/site changes and blocked access clear/hide the old badge. Failed baseline requests retry twice with short delays, then wait for the next connection; there is no periodic API polling. No incomplete list-page sum is displayed before the initial baseline succeeds. Own messages and archive actions do not add unread messages; background receipt does not mark them read.
 
 By product decision, workflow-style in-system messaging notifications, notification records and email alerts are not required. The unread badge supplies the background message indicator.
+
+
+## Attachments — uploads, downloads and Shared files
+
+Filenames ending in a dot (including before trailing whitespace) are rejected in the upload selection and by the backend. This prevents executable extensions being hidden by trailing dots on Windows. Ordinary filenames with multiple dots and extensionless files remain supported.
+
+Open **Messages → a staff conversation**. Use the **paperclip** beside the composer or drag files anywhere into the active conversation pane. A clear **Drop files to attach** overlay appears. Dropping selects and uploads files; it never sends a message automatically. The review tray shows filenames, sizes, waiting/uploading/ready/failed states, progress, removal and explicit **Retry upload** controls. Add message text, then click Send (or press Enter) when every selected file is ready. Text is still required by the backend. Sending is disabled during file validation, uploads, upload failures or expiry.
+
+Rules are loaded lazily from the backend attachment-policy API. Maximum **10 files per message**, including repeated selections/drops; the configured file-size limit is currently 40 MB. Empty files, folders and executable/script types are rejected. Valid files within the remaining slots are accepted, with clear errors for rejected files. Neither drag-and-drop nor paperclip selection is available without a connected, available active conversation. Archive view remains read-only.
+
+File uploads are sequential and use the existing authenticated API instance. The first upload prepares/rechecks the office's existing messaging storage; successful setup is reused for the session, without a setup request for every file. No separate credentials, provider settings or sharing links are created by the frontend. Storage/configuration failures appear beside the file and can be retried manually.
+
+Attachment drafts are held in the authenticated provider alongside text drafts. Switching conversations, using Back or navigating to another authenticated page retains each conversation's selected files and ongoing uploads. No file content or private attachment metadata is written to browser storage. Removing a selected file cancels its request where possible; a server upload that already completed remains an abandoned upload for normal cleanup. Logout, account/company/office/token changes or blocked access abort requests and discard local drafts. A conversation-specific denial clears only that conversation's draft. Responses from removed files, cleared selections or old scopes cannot repopulate a draft.
+
+Successful pending uploads expire **one hour after completion**. The composer marks expired uploads and requires **Retry upload** before sending. Typing or navigation does not extend server expiry. Successfully submitted messages transfer attachment IDs into the existing outbox and clear the composer. Failed-message retries reuse the original request UUID, text and attachment IDs; they do not upload another copy automatically. If an unsent attachment expired, reattach it in a new draft. A previously saved message remains safely recoverable by its original retry ID.
+
+Saved and optimistic message bubbles show filename/size cards. Download is enabled only after the message is acknowledged or recovered as saved. It uses the participant-authorised backend endpoint with the normal bearer/session handling. Blob failures are decoded into useful error messages; signed/public storage URLs are never used. Switching away from a file component cancels an outstanding download response before it can save a stale file.
+
+The **Shared files** folder button in the thread header opens an independent sidebar (an overlay on smaller screens). It lists all sent files, including those in personally archived messages, with sender and sent date. Search filenames with a 300 ms debounce; **Load more files** uses the server's two-part cursor. Search and conversation changes cancel older requests and reset paging. New attachment messages and reconnects refresh the open list; a closed sidebar makes no listing requests. Downloads reuse the same authenticated file action as message bubbles.
+
+### Code boundaries and endpoints
+
+- `useAttachmentDrafts.js`: session-owned file queue, lazy rules/setup, cancellation, expiry and upload retries.
+- `attachmentUtils.js`: size labels, literal local validation, timestamp normalisation and folder-drop rejection.
+- `AttachmentPreview.js` / `MessageComposer.js`: review tray, paperclip selection and explicit sending.
+- `MessageAttachments.js`: authenticated download cards for history, live events and optimistic messages.
+- `SharedFilesSidebar.js`: independent search and cursor paging.
+- `useMessagingSocket.js` / `messageState.js`: immutable attachment IDs in sends/retries and attachment-aware confirmations.
+
+HTTP uses `GET /api/messaging/attachment-policy`, `PUT /api/messaging/conversations/{id}/storage`, `POST /api/messaging/conversations/{id}/attachments`, `GET /api/messaging/conversations/{id}/attachments`, and `GET /api/messaging/conversations/{id}/attachments/{attachmentId}/download`. STOMP sends now include `attachmentIds`; message history, ACKs and live events already return safe attachment metadata. Backend participant, company/site, type/size, count and expiry checks remain authoritative.
+
+**Save attachment to matter is not implemented in this delivery.** It requires its own destination picker and backend copy/access checks; the current UI uploads and downloads conversation attachments only.
+
+### Acceptance and verification
+
+Frontend automated test files are not retained for this feature. Use the manual acceptance checks below and the production build to verify changes.
+
+For deployed-client acceptance, use two eligible staff accounts in one site. Drop mixed files, reject an executable/folder/oversized/eleventh file, retry a failed upload, switch conversations/pages while uploading, send with text, receive the live message, reload history, download from both participants and search/load more in Shared files. Confirm archived messages' files remain available and unrelated staff cannot access the APIs. Verify unsent expiry and that switching site/signing out clears drafts. Real SharePoint and supported-client acceptance remain deployment checks.
+
+Verification on 22 December 2026: the production build passed (`CI=false npm run build`) with the existing bundled stylesheet/autoprefixer deprecation warning. Synthetic desktop and true 390-pixel mobile Chrome fixtures verified the review tray, file cards and Shared files overlay; mobile document width matched the viewport (390px) and no runtime exceptions were reported. Fixtures used no Veeto credentials, databases or SharePoint files. Live supported-client/SharePoint acceptance remains pending.

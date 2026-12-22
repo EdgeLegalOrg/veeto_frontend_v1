@@ -3,6 +3,7 @@ import Cookies from "js-cookie";
 import { useLocation } from "react-router-dom";
 import { validMessagingToken } from "./messagingSocket";
 import useMessagingSocket from "./useMessagingSocket";
+import useAttachmentDrafts from "./useAttachmentDrafts";
 
 const MessagingContext = createContext(null);
 const SCOPE_FIELDS = ["userId", "companyId", "siteId", "token", "valid"];
@@ -24,10 +25,11 @@ function currentScope() {
 function MessagingSession({ scope, children }) {
   const socket = useMessagingSocket(scope);
   const [drafts, setDrafts] = useState({});
+  const attachmentDrafts = useAttachmentDrafts(socket.status === "blocked");
   useEffect(() => {
     if (socket.status === "blocked") setDrafts({});
   }, [socket.status]);
-  return <MessagingContext.Provider value={{ scope, socket, drafts, setDrafts }}>{children}</MessagingContext.Provider>;
+  return <MessagingContext.Provider value={{ scope, socket, drafts, setDrafts, attachmentDrafts }}>{children}</MessagingContext.Provider>;
 }
 
 /** One socket per authenticated browser tab, outside changing pages and their loading states. */

@@ -492,3 +492,163 @@
     justify-content: flex-end;
   }
 }
+
+/* Conversation-local drops never send automatically; shared files can overlay on small screens. */
+.veeto-messages .messaging-conversation-pane {
+  display: flex;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.veeto-messages .messaging-conversation-pane > .messaging-thread {
+  flex: 1;
+}
+.veeto-messages .messaging-thread-header {
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.veeto-messages .messaging-drop-overlay {
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  border: 2px dashed var(--vz-primary, #405189);
+  border-radius: 0.5rem;
+  background: var(--vz-secondary-bg, #fff);
+  opacity: 0.96;
+  color: var(--vz-primary, #405189);
+  padding: 1rem;
+  text-align: center;
+}
+.veeto-messages .messaging-drop-overlay > i {
+  font-size: 3rem;
+}
+.veeto-messages .messaging-attachment-preview {
+  background: var(--vz-secondary-bg, #fff);
+  padding: 0.65rem 1rem;
+  flex-shrink: 0;
+}
+.veeto-messages .messaging-selected-files {
+  max-height: 180px;
+  overflow-y: auto;
+}
+.veeto-messages .messaging-selected-file {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+}
+.veeto-messages .messaging-selected-file > i {
+  font-size: 1.4rem;
+  color: var(--vz-primary, #405189);
+  flex-shrink: 0;
+}
+.veeto-messages .messaging-file-description {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.veeto-messages .messaging-file-name {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.veeto-messages .messaging-selected-file progress {
+  width: 100%;
+  height: 5px;
+  margin-top: 0.25rem;
+  accent-color: var(--vz-primary, #405189);
+}
+.veeto-messages .messaging-message-body {
+  flex: 1;
+  min-width: 0;
+}
+.veeto-messages .messaging-message-files {
+  display: grid;
+  gap: 0.4rem;
+}
+.veeto-messages .messaging-file-item {
+  width: 100%;
+  min-width: 0;
+}
+.veeto-messages .messaging-download-file {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-width: 160px;
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--vz-border-color, #e9ebec);
+  border-radius: 0.35rem;
+  background: var(--vz-secondary-bg, #fff);
+  color: var(--vz-body-color, #212529);
+}
+.veeto-messages .messaging-download-file > i {
+  flex-shrink: 0;
+  font-size: 1.2rem;
+  color: var(--vz-primary, #405189);
+}
+.veeto-messages .messaging-download-file:disabled {
+  opacity: 0.65;
+}
+.veeto-messages .messaging-download-file:focus-visible {
+  outline: 2px solid var(--vz-primary, #405189);
+}
+.veeto-messages .messaging-shared-files {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 300px;
+  min-height: 0;
+  min-width: 0;
+  border-left: 1px solid var(--vz-border-color, #e9ebec);
+  background: var(--vz-secondary-bg, #fff);
+}
+.veeto-messages .messaging-shared-files-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  flex: 1;
+}
+.veeto-messages .messaging-shared-file-details {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1199.98px) {
+  .veeto-messages .messaging-shared-files {
+    position: absolute;
+    z-index: 20;
+    inset: 0 0 0 auto;
+    width: min(100%, 360px);
+    box-shadow: -4px 0 16px rgb(30 32 37 / 12%);
+  }
+}
+@media (max-width: 575.98px) {
+  .veeto-messages .messaging-shared-files {
+    width: 100%;
+  }
+  .veeto-messages .messaging-thread-header {
+    gap: 0.4rem !important;
+  }
+  .veeto-messages .messaging-message-content {
+    max-width: 90%;
+  }
+  .veeto-messages .messaging-attachment-preview {
+    padding: 0.5rem 0.75rem;
+  }
+}
+.veeto-messages .messaging-attachment-preview {
+  max-height: min(42dvh, 320px);
+  overflow-y: auto;
+}
+.veeto-messages .messaging-attachment-preview .alert {
+  overflow-wrap: anywhere;
+}
+
+.veeto-messages #messaging-composer-help > span:last-child {
+  white-space: nowrap;
+  flex-shrink: 0;
+}

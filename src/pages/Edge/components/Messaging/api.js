@@ -59,3 +59,40 @@ export const changeMessageArchive = (conversationId, messageId, archived, signal
 /** All-conversation caller-private baseline; never derive a navigation total from one list page. */
 export const getUnreadSummary = (signal) =>
   API.get("/api/messaging/conversations/unread", { params: { requestId: uuidv4() }, signal }).then(envelope);
+
+/** Attachment requests share the application's existing bearer-token/session handling. */
+export const getAttachmentPolicy = (signal) => API.get("/api/messaging/attachment-policy", { signal }).then(envelope);
+export const prepareAttachmentStorage = (id, signal) =>
+  API.put(`/api/messaging/conversations/${id}/storage`, null, { params: { requestId: uuidv4() }, signal }).then(envelope);
+export const uploadMessageAttachment = (id, file, signal, onUploadProgress) => {
+  const data = new FormData();
+  data.append("file", file);
+  return API.post(`/api/messaging/conversations/${id}/attachments`, data, { signal, onUploadProgress }).then(envelope);
+};
+export const listConversationAttachments = (id, search, cursor, signal) =>
+  API.get(`/api/messaging/conversations/${id}/attachments`, {
+    params: { pageSize: 25, ...(search ? { search } : {}), ...(cursor || {}) },
+    signal,
+  }).then(envelope);
+export const getAttachmentFile = (conversationId, attachmentId, signal) =>
+  API.get(`/api/messaging/conversations/${conversationId}/attachments/${attachmentId}/download`, { responseType: "blob", signal });
+
+/** Download failures can arrive as JSON inside a blob; never display their binary representation. */
+export const attachmentError = async (error) => {
+  let body = error?.response?.data;
+  if (typeof Blob !== "undefined" && body instanceof Blob) {
+    try {
+      body = JSON.parse(await body.text());
+    } catch {
+      body = null;
+    }
+  }
+  if (messagingStatus(error) === 401 || messagingStatus(error) === 403) return messagingError(error);
+  return (
+    body?.message ||
+    body?.error?.message ||
+    (messagingStatus(error) >= 500
+      ? "Attachment storage is unavailable. Please try again later."
+      : error?.message || "The attachment could not be processed. Please try again.")
+  );
+};

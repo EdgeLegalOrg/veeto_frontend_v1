@@ -13,7 +13,7 @@ export function normalizeMessage(message) {
     return null;
   const date = new Date(typeof message.createdAt === "number" ? message.createdAt * 1000 : message.createdAt);
   if (!Number.isFinite(date.getTime())) return null;
-  return { ...message, createdAt: date.toISOString() };
+  return { ...message, createdAt: date.toISOString(), attachments: Array.isArray(message.attachments) ? message.attachments : [] };
 }
 
 /** Arrival order is not commit order. ACKs, live events and history must share saved-message identities. */
@@ -30,4 +30,6 @@ export const confirmsPending = (message, pending) =>
   String(message.conversationId) === String(pending.conversationId) &&
   String(message.senderUserId) === String(pending.senderUserId) &&
   message.clientRequestId === pending.clientRequestId &&
-  message.text === pending.text;
+  message.text === pending.text &&
+  JSON.stringify((message.attachments || []).map((file) => String(file.id)).sort()) ===
+    JSON.stringify((pending.attachmentIds || []).map(String).sort());
