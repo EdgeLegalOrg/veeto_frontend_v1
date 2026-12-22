@@ -2,6 +2,12 @@
 
 Open **Messages** from the main sidebar, or navigate to `/messages`. Conversations are private to two eligible staff members in one company/site. Administrator status does not grant access to other people's conversations.
 
+The sidebar uses a compact Chats title with inline refresh/new-chat controls, a smaller search field and inset Chats/Staff tabs. The redundant Direct messages heading is omitted to leave more room for the list.
+
+The Staff tab groups loaded staff alphabetically under A–Z headings with subtle separators. Accented Latin initials share their base letter; blank or other initials appear under #. Grouping applies to searched results and additional loaded pages. Chats retain their existing activity order.
+
+The text composer uses one rounded input container with compact attachment/send buttons. It grows with multiline drafts up to a fixed maximum height, keeps the keyboard hint beneath the field and displays the character count only while text is present. Container-width changes, including opening or closing Shared files, recalculate the draft height through a ResizeObserver; height-only observations are ignored to avoid resize loops. Enter-to-send and Shift+Enter behaviour are unchanged.
+
 ## Browsing and composing
 
 - **Chats** shows conversations ordered by latest activity. Search filters loaded names; **More conversations** loads additional pages. Incoming events update loaded previews/order and fetch metadata for previously unloaded conversations. Page entry loads the conversation list once after the socket has authenticated and subscribed. Opening Messages with an already-connected socket also loads it once. A later reconnection refreshes the list while retaining its visible rows; manual list Refresh also reloads its first page.
@@ -119,7 +125,7 @@ Temporary headless Chrome checks use the actual route component, provider, messa
 ## Follow-up requirements — not implemented in Part 7
 
 1. **Messages navigation badge (implemented).** Show the caller's unread total on the Messages menu/tab option, including while browsing other pages. Reuse this provider's private read events, but obtain an authoritative all-conversation baseline on connection/reconnection; do not sum only a loaded list page or treat a socket event as a read. Clear it on logout/scope changes. Implemented through `GET /api/messaging/conversations/unread` and the shared provider; the badge is visible across authenticated pages.
-2. **Save a message attachment to a matter.** After attachment messaging exists, let a participant choose an accessible matter and destination folder/root. The backend must independently verify access to the conversation attachment and permission to add files to the target matter. Create an independent matter attachment with retry protection and uploader/audit attribution; preserve the original message attachment and conversation privacy. Explain that the saved copy becomes available to authorised matter users. Do not implement this as an unrestricted storage URL or a move that breaks the message. Storage-copy strategy and target-site rules must be agreed with the attachment implementation. This action and its APIs remain pending.
+2. **Save a message attachment to a matter — implemented.** Use the saved message’s ellipsis menu → Add to matter. Select files, a same-site active matter and its destination folder. Source participation and destination permissions are checked independently. The copy becomes visible to authorised matter users; the original conversation file remains unchanged. See the Add attachments to a matter section below for retry and deployment details.
 
 
 ## Composer and recovery simplification
@@ -158,6 +164,16 @@ By product decision, workflow-style in-system messaging notifications, notificat
 
 
 ## Attachments — uploads, downloads and Shared files
+
+### Add attachments to a matter
+
+The dialog separates attachment selection from destination details. File cards show name, size and selection count; longer lists and the dialog body scroll while footer actions stay visible. The matter-number controls stack on small screens. Desktop and 390px mobile synthetic previews were checked without horizontal overflow or browser runtime errors.
+
+On a saved message with files, open its **⋮ → Add to matter** action. A single file is preselected; when several files are attached, tick the files to copy. Enter the complete matter number and click **Load matter** (or press Enter), then choose a destination folder. The lookup matches that number exactly within the current site; there are no search suggestions or description matching. The matter's configured default root is selected when present. Protected email folders are excluded. If no registered folders exist, open the matter's Attachments tab and configure storage first.
+
+Click **Add to matter** to copy the files. Original conversation files stay available. Each result shows whether the file was added; the matter link opens its details so you can view the Attachments tab. Partial failures offer **Retry**, using the same request ID and skipping files already saved. Selection/destination stay fixed after an attempt. Closing/reopening the same selection or navigating away retains the retry ID within the signed-in session; a reload/sign-out clears client memory, so check the destination before starting a new copy after an uncertain result.
+
+Backend deployment requires `2026-12-22-messaging-matter-copy.sql`. Source conversation membership and destination matter-edit rights are checked independently; access to a chat does not grant permission to modify a matter. Files are new copies, with the current user recorded as uploader; existing files are not overwritten. This action does not parse email files or change the originals.
 
 Filenames ending in a dot (including before trailing whitespace) are rejected in the upload selection and by the backend. This prevents executable extensions being hidden by trailing dots on Windows. Ordinary filenames with multiple dots and extensionless files remain supported.
 

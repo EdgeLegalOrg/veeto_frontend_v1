@@ -21,6 +21,12 @@ export const MessagingAvatar = ({ name }) => (
   </span>
 );
 
+// Group the loaded staff pages together; accented Latin initials share the A–Z heading.
+const staffLetter = (name) => {
+  const first = (name || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").charAt(0).toUpperCase();
+  return /^[A-Z]$/.test(first) ? first : "#";
+};
+
 /** Only one-to-one conversations and eligible staff appear here; no demo groups or online indicators. */
 export default function ConversationSidebar({
   tab,
@@ -41,7 +47,11 @@ export default function ConversationSidebar({
   const [chatQuery, setChatQuery] = useState("");
   const searchInput = useRef(null);
   const rows = searching
-    ? visible.rows
+    ? [...visible.rows].sort((a, b) => {
+        const left = staffLetter(a.fullName), right = staffLetter(b.fullName);
+        if (left !== right) return left === "#" ? 1 : right === "#" ? -1 : left.localeCompare(right);
+        return (a.fullName || "").localeCompare(b.fullName || "", undefined, { sensitivity: "base" }) || a.userId - b.userId;
+      })
     : visible.rows.filter((row) =>
         (otherParticipant(row, userId)?.fullName || "Staff member").toLowerCase().includes(chatQuery.trim().toLowerCase()),
       );
@@ -53,20 +63,29 @@ export default function ConversationSidebar({
   return (
     <aside className="messaging-sidebar" aria-label="Conversations and staff search">
       <div className="messaging-sidebar-top">
-        <div className="d-flex align-items-center justify-content-between mb-3 gap-2">
-          <h4 className="mb-0">Chats</h4>
-          <Button
-            className="messaging-icon-button"
-            color="light"
-            aria-label="Start a conversation"
-            title="Start a conversation"
-            onClick={() => {
-              setTab("new");
-              searchInput.current?.focus();
-            }}
-          >
-            <i className="ri-add-line" aria-hidden="true" />
-          </Button>
+        <div className="messaging-sidebar-title">
+          <h5 className="mb-0">Chats</h5>
+          <div className="d-flex align-items-center gap-1">
+            {!searching && (
+              <Button className="messaging-icon-button" color="light"
+                aria-label="Refresh conversations" title="Refresh conversations"
+                disabled={list.loading} onClick={list.refresh}>
+                <i className={`ri-refresh-line ${list.loading ? "messaging-refreshing" : ""}`} aria-hidden="true" />
+              </Button>
+            )}
+            <Button
+              className="messaging-icon-button"
+              color="light"
+              aria-label="Start a conversation"
+              title="Start a conversation"
+              onClick={() => {
+                setTab("new");
+                searchInput.current?.focus();
+              }}
+            >
+              <i className="ri-add-line" aria-hidden="true" />
+            </Button>
+          </div>
         </div>
         <div className="messaging-search">
           <i className="ri-search-line" aria-hidden="true" />
@@ -106,22 +125,6 @@ export default function ConversationSidebar({
           Staff
         </Button>
       </div>
-      <div className="messaging-list-heading">
-        <span>{searching ? "Staff in this office" : "Direct messages"}</span>
-        {!searching && (
-          <Button
-            className="messaging-icon-button"
-            size="sm"
-            color="light"
-            aria-label="Refresh conversations"
-            title="Refresh conversations"
-            disabled={list.loading}
-            onClick={list.refresh}
-          >
-            <i className="ri-refresh-line" aria-hidden="true" />
-          </Button>
-        )}
-      </div>
       <div className="messaging-sidebar-scroll" aria-busy={visible.loading}>
         {startError && <MessagingNotice>{startError}</MessagingNotice>}
         {visible.error && <MessagingNotice retry={visible.loading ? undefined : visible.retry}>{visible.error}</MessagingNotice>}
@@ -143,46 +146,56 @@ export default function ConversationSidebar({
           </p>
         )}
         <ul className="list-unstyled mb-0">
-          {rows.map((row) => {
+          {rows.map((row, index) => {
             const person = searching ? row : otherParticipant(row, userId);
             const name = person?.fullName || "Staff member";
+            const letter = staffLetter(person?.fullName);
+            const showLetter = searching && (index === 0 || letter !== staffLetter(rows[index - 1].fullName));
             return (
-              <li key={searching ? row.userId : row.id}>
-                <button
-                  type="button"
-                  className={`messaging-conversation ${!searching && row.id === selectedId ? "is-selected" : ""}`}
-                  aria-current={!searching && row.id === selectedId ? "true" : undefined}
-                  disabled={Boolean(starting)}
-                  onClick={() => (searching ? onStart(row) : onSelect(row))}
-                >
-                  <MessagingAvatar name={name} />
-                  <span className="messaging-conversation-label">
-                    <span className="d-block messaging-person-name text-break">{name}</span>
-                    {searching ? (
-                      <span className="small text-muted">
-                        {starting === row.userId ? "Opening conversation…" : "Start or open conversation"}
-                      </span>
-                    ) : (
-                      <time
-                        className="messaging-last-activity small text-muted"
-                        dateTime={row.lastActivityAt}
-                        title={`Last activity: ${formatDateTimeFunc(row.lastActivityAt)}`}
-                      >
-                        {formatDateTimeFunc(row.lastActivityAt, "DD MMM")}
-                      </time>
-                    )}
-                    {!searching && row.unreadCount > 0 && (
-                      <span className="badge bg-primary messaging-unread" aria-label={`${row.unreadCount} unread messages`}>
-                        {row.unreadCount > 99 ? "99+" : row.unreadCount}
-                      </span>
-                    )}
-                    {!searching && row.messagePreview && <span className="messaging-preview small text-muted">{row.messagePreview}</span>}
-                    {person?.availability === "UNAVAILABLE" && (
-                      <span className="badge bg-warning-subtle text-warning mt-1">Unavailable</span>
-                    )}
-                  </span>
-                </button>
-              </li>
+              <React.Fragment key={searching ? row.userId : row.id}>
+                {showLetter && (
+                  <li className="messaging-staff-letter">
+                    <h6 aria-label={letter === "#" ? "Other names" : `Names beginning with ${letter}`}>{letter}</h6>
+                    <span aria-hidden="true" />
+                  </li>
+                )}
+                <li>
+                  <button
+                    type="button"
+                    className={`messaging-conversation ${!searching && row.id === selectedId ? "is-selected" : ""}`}
+                    aria-current={!searching && row.id === selectedId ? "true" : undefined}
+                    disabled={Boolean(starting)}
+                    onClick={() => (searching ? onStart(row) : onSelect(row))}
+                  >
+                    <MessagingAvatar name={name} />
+                    <span className="messaging-conversation-label">
+                      <span className="d-block messaging-person-name text-break">{name}</span>
+                      {searching ? (
+                        <span className="small text-muted">
+                          {starting === row.userId ? "Opening conversation…" : "Start or open conversation"}
+                        </span>
+                      ) : (
+                        <time
+                          className="messaging-last-activity small text-muted"
+                          dateTime={row.lastActivityAt}
+                          title={`Last activity: ${formatDateTimeFunc(row.lastActivityAt)}`}
+                        >
+                          {formatDateTimeFunc(row.lastActivityAt, "DD MMM")}
+                        </time>
+                      )}
+                      {!searching && row.unreadCount > 0 && (
+                        <span className="badge bg-primary messaging-unread" aria-label={`${row.unreadCount} unread messages`}>
+                          {row.unreadCount > 99 ? "99+" : row.unreadCount}
+                        </span>
+                      )}
+                      {!searching && row.messagePreview && <span className="messaging-preview small text-muted">{row.messagePreview}</span>}
+                      {person?.availability === "UNAVAILABLE" && (
+                        <span className="badge bg-warning-subtle text-warning mt-1">Unavailable</span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              </React.Fragment>
             );
           })}
         </ul>

@@ -8,6 +8,13 @@ const envelope = (response) => {
   return body;
 };
 
+export const lookupMatterDestination = (matterNumber, signal) =>
+  API.get("/api/messaging/matter-destinations", { params: { matterNumber }, signal }).then(envelope);
+export const getMatterDestinationFolders = (id, signal) =>
+  API.get(`/api/messaging/matter-destinations/${id}/folders`, { signal }).then(envelope);
+export const addMessageToMatter = (conversationId, messageId, request) =>
+  API.post(`/api/messaging/conversations/${conversationId}/messages/${messageId}/add-to-matter`, request).then(envelope);
+
 export const listConversations = (page, signal) =>
   API.get("/api/messaging/conversations", { params: { requestId: uuidv4(), page, pageSize: 25 }, signal }).then(envelope);
 

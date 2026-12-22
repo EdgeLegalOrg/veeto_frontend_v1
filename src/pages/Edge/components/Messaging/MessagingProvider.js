@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Cookies from "js-cookie";
 import { useLocation } from "react-router-dom";
 import { validMessagingToken } from "./messagingSocket";
@@ -25,11 +25,16 @@ function currentScope() {
 function MessagingSession({ scope, children }) {
   const socket = useMessagingSocket(scope);
   const [drafts, setDrafts] = useState({});
+  // Retry identities survive modal close/navigation, but are discarded on account/site scope changes.
+  const matterCopyRequests = useRef(new Map());
   const attachmentDrafts = useAttachmentDrafts(socket.status === "blocked");
   useEffect(() => {
-    if (socket.status === "blocked") setDrafts({});
+    if (socket.status === "blocked") {
+      setDrafts({});
+      matterCopyRequests.current.clear();
+    }
   }, [socket.status]);
-  return <MessagingContext.Provider value={{ scope, socket, drafts, setDrafts, attachmentDrafts }}>{children}</MessagingContext.Provider>;
+  return <MessagingContext.Provider value={{ scope, socket, drafts, setDrafts, attachmentDrafts, matterCopyRequests }}>{children}</MessagingContext.Provider>;
 }
 
 /** One socket per authenticated browser tab, outside changing pages and their loading states. */

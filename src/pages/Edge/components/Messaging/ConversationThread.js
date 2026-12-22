@@ -15,6 +15,7 @@ import { EMPTY_ATTACHMENT_DRAFT } from "./useAttachmentDrafts";
 import AttachmentPreview from "./AttachmentPreview";
 import MessageAttachments from "./MessageAttachments";
 import SharedFilesSidebar from "./SharedFilesSidebar";
+import AddToMatterModal from "./AddToMatterModal";
 import { droppedFiles, isFileDrag } from "./attachmentUtils";
 
 const EMPTY = [];
@@ -24,6 +25,7 @@ function ConversationMessages({ id, userId, onBack, socket, draft, onDraftChange
   const { attachmentDrafts } = useMessaging();
   const attachmentDraft = attachmentDrafts.conversations[id] || EMPTY_ATTACHMENT_DRAFT;
   const [sharedFilesOpen, setSharedFilesOpen] = useState(false);
+  const [matterMessage, setMatterMessage] = useState(null);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const history = useMessageHistory(id, {
@@ -344,6 +346,7 @@ function ConversationMessages({ id, userId, onBack, socket, draft, onDraftChange
                             busy={Boolean(socket.archiveBusy[message.id])}
                             senderName={senderName}
                             onArchive={() => socket.setMessageArchived(id, message.id, !archivedOnly)}
+                            onAddToMatter={message.attachments?.length ? () => setMatterMessage(message) : undefined}
                           />
                         )}
                       </div>
@@ -439,6 +442,7 @@ function ConversationMessages({ id, userId, onBack, socket, draft, onDraftChange
       {sharedFilesOpen && history.conversation && (
         <SharedFilesSidebar id={id} refreshKey={`${socket.epoch}:${attachmentSequence}`} onClose={() => setSharedFilesOpen(false)} />
       )}
+      {matterMessage && <AddToMatterModal conversationId={id} message={matterMessage} onClose={() => setMatterMessage(null)} />}
     </div>
   );
 }
