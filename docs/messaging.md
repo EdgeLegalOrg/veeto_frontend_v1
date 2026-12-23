@@ -1,8 +1,10 @@
-# Internal messaging — browsing, composer and live updates (Parts 4A–4B, 7–8)
+# Internal messaging — staff chat, attachments and matter copies
 
 Open **Messages** from the main sidebar, or navigate to `/messages`. Conversations are private to two eligible staff members in one company/site. Administrator status does not grant access to other people's conversations.
 
 The sidebar uses a compact Chats title with inline refresh/new-chat controls, a smaller search field and inset Chats/Staff tabs. The redundant Direct messages heading is omitted to leave more room for the list.
+
+Conversation pagination is independent of the complete unread summary. Opening Messages loads its first page without fetching details for every badge-summary entry. Only live message activity for a missing conversation fetches an additional detail row, after the list load finishes. The same activity sequence is handled once, so list refreshes and read-state updates do not repeatedly fetch that row.
 
 The Staff tab groups loaded staff alphabetically under A–Z headings with subtle separators. Accented Latin initials share their base letter; blank or other initials appear under #. Grouping applies to searched results and additional loaded pages. Chats retain their existing activity order.
 
@@ -54,7 +56,7 @@ The provider stays mounted across authenticated routes, including pages outside 
 
 HTTP 401/403 history denials clear the workspace and stop its connection. A conversation-specific 404 clears its displayed content and pending entries. No frontend-only state can override backend participant/site checks.
 
-Live delivery is best effort. Offline events are not durable, and Part 8 adds caller-private unread counts below; recipient-facing read receipts and typing indicators remain deferred, and attachment uploads/downloads are described below. Workflow-style messaging notifications are out of scope.
+Live delivery is best effort. Offline events are not durable; caller-private read positions and unread counts are implemented as described below; recipient-facing read receipts and typing indicators remain deferred, and attachment uploads/downloads are described below. Workflow-style messaging notifications are out of scope.
 
 ## Implementation
 
@@ -92,7 +94,7 @@ A production build passes, with the pre-existing Autoprefixer `color-adjust` war
 For acceptance with the deployed backend:
 
 1. Sign in as two eligible staff at the same site, open Messages and start/reopen their conversation. Check live replies in both browsers without refreshing.
-2. Send text, multiline content, markup-looking text and the length boundary. Confirm Pending becomes Sent once, and Sent does not imply read.
+2. Send text, multiline content, markup-looking text and the length boundary. Confirm Sending becomes Sent once, and Sent does not imply read.
 3. Switch threads with a draft and with a pending send. Navigate to another authenticated page and a full-page preview, then return and confirm the draft/result is retained without another socket opening.
 4. Disconnect the network while a send is awaiting confirmation. Reconnect and confirm one saved message and the same request identity on retry. Try an unavailable recipient and its explicit retry.
 5. Disconnect a loaded thread, add more than 50 messages from the other browser, then reconnect. Confirm the entire missed interval is recovered without duplicates.
@@ -122,7 +124,7 @@ Acceptance: open two tabs as the same staff member, receive a message in an unop
 
 Temporary headless Chrome checks use the actual route component, provider, messaging UI and STOMP client, with synthetic localhost HTTP/WebSocket fixtures and lightweight layout/route fixtures. They verify opening the socket outside Messages; one connection across normal and outside-layout navigation; retained drafts and pending sends; acknowledgements received off-page; healthy focus/visibility/online events without reconnects or HTTP refreshes; no intentional close on blur/hidden; automatic heartbeat-timeout recovery; stale-connection recovery with concurrent resume events; network-return recovery; lost-acknowledgement handling without a duplicate save (the composer simplification below replaces automatic text replay with manual retries); recovery across 130 missed messages; terminal policy denials; office-scope reset; cookie-expiry cleanup; and teardown on public-route navigation. All 14 lifecycle scenarios pass without browser runtime errors. The production frontend build passes. No database or external SharePoint/account data is used by these checks.
 
-## Follow-up requirements — not implemented in Part 7
+## Completed navigation and matter-copy features
 
 1. **Messages navigation badge (implemented).** Show the caller's unread total on the Messages menu/tab option, including while browsing other pages. Reuse this provider's private read events, but obtain an authoritative all-conversation baseline on connection/reconnection; do not sum only a loaded list page or treat a socket event as a read. Clear it on logout/scope changes. Implemented through `GET /api/messaging/conversations/unread` and the shared provider; the badge is visible across authenticated pages.
 2. **Save a message attachment to a matter — implemented.** Use the saved message’s ellipsis menu → Add to matter. Select files, a same-site active matter and its destination folder. Source participation and destination permissions are checked independently. The copy becomes visible to authorised matter users; the original conversation file remains unchanged. See the Add attachments to a matter section below for retry and deployment details.
@@ -137,6 +139,12 @@ An ACK, own message event or matching HTTP history row settles the same entry re
 
 Verification: a temporary DOM harness exercises the actual composer, conversation thread, socket/outbox hook, read tracking and HTTP history hook with controlled transport/API fixtures. Thirteen scenarios pass: duplicate-submit protection; Sending/Sent rendering; ACK/event deduplication and late errors; acknowledgement timeout explanations; same-UUID/text manual retry and double-retry prevention; definite/indeterminate errors; disconnect/reconnect without text replay; HTTP confirmation of failed sends; lost-ACK recovery; a 130-message recovery gap; publication exceptions; unopened-conversation failures; and failed HTTP recovery. Unmount also releases all acknowledgement timers. The production frontend build passes. Fixtures are temporary and do not contact databases or external services.
 
+
+## Accepted limitation — uncertain matter-copy uploads
+
+If SharePoint saves a copied file but its success response is lost, Add to matter can report failure before Veeto registers the destination attachment. Retry may leave an extra, unregistered physical file in SharePoint. The original chat file is unchanged; successfully registered copies remain protected against duplicate retries with the same request ID.
+
+This is an accepted limitation for now: extra storage and occasional manual cleanup are tolerable. The messaging abandoned-upload cleanup does not cover these destination copies. Stable destination reservation/recovery and extending the cleanup queue are deferred, not current implementation work. Check the matter attachments after an uncertain copy result and ask an authorised administrator to review SharePoint if necessary. Revisit the decision if timeouts or leftovers become frequent.
 
 ## Deferred — immediate access-change UI
 
@@ -166,6 +174,8 @@ By product decision, workflow-style in-system messaging notifications, notificat
 ## Attachments — uploads, downloads and Shared files
 
 ### Add attachments to a matter
+
+Matter copies use short physical storage filenames, preserving the original full filename and extension in matter metadata. This allows accepted messaging filenames up to 255 characters to copy without the destination's UUID suffix exceeding its physical-name limit.
 
 The dialog separates attachment selection from destination details. File cards show name, size and selection count; longer lists and the dialog body scroll while footer actions stay visible. The matter-number controls stack on small screens. Desktop and 390px mobile synthetic previews were checked without horizontal overflow or browser runtime errors.
 
@@ -211,3 +221,9 @@ Frontend automated test files are not retained for this feature. Use the manual 
 For deployed-client acceptance, use two eligible staff accounts in one site. Drop mixed files, reject an executable/folder/oversized/eleventh file, retry a failed upload, switch conversations/pages while uploading, send with text, receive the live message, reload history, download from both participants and search/load more in Shared files. Confirm archived messages' files remain available and unrelated staff cannot access the APIs. Verify unsent expiry and that switching site/signing out clears drafts. Real SharePoint and supported-client acceptance remain deployment checks.
 
 Verification on 22 December 2026: the production build passed (`CI=false npm run build`) with the existing bundled stylesheet/autoprefixer deprecation warning. Synthetic desktop and true 390-pixel mobile Chrome fixtures verified the review tray, file cards and Shared files overlay; mobile document width matched the viewport (390px) and no runtime exceptions were reported. Fixtures used no Veeto credentials, databases or SharePoint files. Live supported-client/SharePoint acceptance remains pending.
+
+## Final status and remaining release checks — 23 December 2026
+
+The agreed initial feature set is implemented: eligible staff directory, private conversations, persistent text, shared authenticated sockets, live delivery/manual retry/history recovery, unread badges, personal message archive, SharePoint uploads/downloads, Shared files and Add to matter. Obsolete implementation checklist entries have been removed. No frontend automated test files are retained.
+
+Remaining checks are target-environment migrations/deployment, real SharePoint upload/download/copy and abandoned-upload cleanup, participant/site/destination access checks, failure/retry scenarios and Frank's desktop/mobile acceptance. Recipient-facing read receipts and immediate access-change hooks remain deferred; workflow-style messaging notifications are out of scope. Shared deletion remains outside the implemented personal archive feature. See the [final backend scope](../../veeto_backend_v1/docs/site-messaging-and-attachments.md) for the current status, deployment order and accepted limitation.

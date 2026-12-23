@@ -29,6 +29,7 @@ function MessagingWorkspace({ messaging }) {
   const list = useMessagingList(listConversations, { enabled: listEnabled });
   const previousConnection = useRef({ epoch: socket.epoch, enabled: listEnabled });
   const incomingRequests = useRef(new Map());
+  const incomingActivity = useRef(new Map());
   const visibleList = useMemo(
     () => ({
       ...list,
@@ -80,8 +81,13 @@ function MessagingWorkspace({ messaging }) {
   }, [socket.epoch, socket.status, listEnabled, list.refresh]);
   useEffect(() => socket.ingestConversations(list.rows), [list.rows, socket.ingestConversations]);
   useEffect(() => {
-    [...new Set([...Object.keys(socket.latest), ...Object.keys(socket.readStates)])].forEach((id) => {
+    // Unread summaries cover every conversation, including zero counts; they must not
+    // hydrate the whole directory. Only actual live message activity can add a missing row.
+    if (!listEnabled || !list.loaded || list.loading) return;
+    Object.entries(socket.latest).forEach(([id, message]) => {
       if (list.rows.some((row) => String(row.id) === id) || incomingRequests.current.has(id)) return;
+      if ((incomingActivity.current.get(id) || 0) >= message.sequence) return;
+      incomingActivity.current.set(id, message.sequence);
       const controller = new AbortController();
       incomingRequests.current.set(id, controller);
       getConversation(id, controller.signal)
@@ -89,11 +95,11 @@ function MessagingWorkspace({ messaging }) {
           if (!controller.signal.aborted) list.upsert(body.data);
         })
         .catch(() => {
-          /* A later list refresh can retry unavailable conversation metadata. */
+          /* Refresh retrieves the latest page; another live message can retry missing metadata. */
         })
         .finally(() => incomingRequests.current.delete(id));
     });
-  }, [socket.latest, socket.readStates, list.rows, list.upsert]);
+  }, [socket.latest, listEnabled, list.loaded, list.loading, list.rows, list.upsert]);
   useEffect(() => () => incomingRequests.current.forEach((controller) => controller.abort()), []);
   const onDenied = useCallback(
     (id, status) => {
