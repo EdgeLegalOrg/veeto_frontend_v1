@@ -6,6 +6,10 @@ This project was bootstrapped with [Create React App](https://github.com/faceboo
 
 See [Internal messaging](docs/messaging.md) for staff search, conversations, text sending, live updates, pending/sent/failed states, safe retries, reconnect/history recovery, private unread badges and acceptance checks.
 
+## Precedents and Forms folder ordering
+
+See [Precedents and Forms folder ordering](docs/template-folder-ordering.md) for the Matter Details root-folder priority and manual acceptance checks.
+
 ## Available Scripts
 
 In the project directory, you can run:
