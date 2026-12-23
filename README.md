@@ -106,6 +106,10 @@ Above 400 loaded records, fixed-height virtual rows render only the viewport and
 Validation uses the production build without adding test files or manually operating the application. Manual acceptance should cover more than 400 invoices/payments, scrolling in both directions, selection across batches, all-loaded selection, filters/sort/reset, slow/failed requests with Retry, tab switches and posting followed by refresh.
 
 
+## Person contact forms
+
+Person and Organisation add/edit layouts are documented in [Person contact forms](docs/person-contact-forms.md).
+
 ## Shared document browser ordering
 
 Matter Attachments and Team Precedents use `DocumentFolders/documentSort.js` for both the left tree and right contents list, including embedded selection windows. At each folder level, ordinary folders appear first; email upload groups appear alongside files, using their source email upload date and display title. The selected Newest first/Name mode applies to both panels, to ordinary folders and to extracted email attachments. Names use natural numeric ordering (File 2 before File 10), with stable identity tie-breakers. Folder hierarchy, email expansion/protection and storage locations are unchanged. Unassigned files keep their separate tree section and follow the same sort mode.
