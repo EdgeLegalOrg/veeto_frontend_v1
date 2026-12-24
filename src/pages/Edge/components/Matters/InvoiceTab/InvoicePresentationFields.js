@@ -63,7 +63,7 @@ const InvoicePresentationFields = ({ matterId, invoiceId, values, setValues, dis
   const unavailableProfileBank = profileBankId != null && !options.banks.some((bank) => bank.id === profileBankId);
   useEffect(() => {
     const valid = disabled || (!loading && !error && options
-      && (options.letterheads.length === 0 || options.letterheads.some((option) => option.id === headId))
+      && options.letterheads.some((option) => option.id === headId)
       && options.banks.some((option) => option.id === bankId));
     onStatusChange({ loading: !disabled && loading, error: disabled ? "" : error, valid: !!valid });
   }, [loading, error, options, headId, bankId, disabled, onStatusChange]);
@@ -79,6 +79,12 @@ const InvoicePresentationFields = ({ matterId, invoiceId, values, setValues, dis
     <div className="m-2 border rounded p-3" aria-busy={loading}>
       {loading && <div role="status"><Spinner size="sm" className="me-2" />Loading invoice options…</div>}
       {error && <Alert color="danger">{error} <Button color="link" size="sm" onClick={() => setRetry((previous) => previous + 1)}>Retry</Button></Alert>}
+      {!loading && !error && options?.selectionReason === "SITE_DEFAULT" && <Alert color="warning">
+        No letterhead matches this matter’s type/subtype. The site default has been selected.
+      </Alert>}
+      {!loading && !error && options?.letterheads.length === 0 && <Alert color="danger">
+        No matching or default tax invoice letterhead is configured. Contact your administrator.
+      </Alert>}
       {warning && <Alert color="warning">{warning}</Alert>}
       {!loading && !error && unavailableProfileBank && <Alert color="warning">
         The profile's default bank account is unavailable. Select replacement bank details below, or ask an administrator to update the profile.
@@ -87,7 +93,7 @@ const InvoicePresentationFields = ({ matterId, invoiceId, values, setValues, dis
         <div className="row">
           <div className="col-md-6">
             <label htmlFor="invoice-letterhead" className="form-label">Tax Invoice Letterhead {options.letterheads.length > 1 && <span className="text-danger">*</span>}</label>
-            {options.letterheads.length === 0 ? <p className="mb-0">Existing site logo</p> : (
+            {options.letterheads.length === 0 ? <p className="mb-0 text-muted">Not configured</p> : (
               <Input id="invoice-letterhead" type="select" value={headId ?? ""} disabled={options.letterheads.length === 1}
                 required={options.letterheads.length > 1}
                 onChange={(event) => {

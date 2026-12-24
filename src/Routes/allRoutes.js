@@ -18,6 +18,7 @@ import MatterList from '../pages/Edge/components/Matters/MatterList';
 import Contact from '../pages/Edge/components/contacts/contacts';
 import DocumentPage from '../pages/Edge/components/Document/DocumentPage';
 import TeamPrecedentPage from '../pages/Edge/components/TeamPrecedents/TeamPrecedentPage';
+import MessagesPage from '../pages/Edge/components/Messaging/MessagesPage';
 import AllSafeCustody from '../pages/Edge/components/safeCustody/AllSafeCustody';
 import SafeCustodySection from '../pages/Edge/components/safeCustody/safeCustody';
 import PropertyList from '../pages/Edge/components/property/property';
@@ -76,6 +77,7 @@ const authProtectedRoutes = [
   { path: '/Contacts', component: <Contact /> },
   { path: '/Documents', component: <DocumentPage /> },
   { path: '/team-precedents', component: <TeamPrecedentPage /> },
+  { path: '/messages', component: <MessagesPage /> },
   { path: '/safe-custody', component: <AllSafeCustody /> },
   { path: '/safe-custody/:id', component: <SafeCustodySection /> },
   { path: '/property', component: <PropertyList /> },

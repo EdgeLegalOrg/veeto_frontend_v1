@@ -2,6 +2,14 @@
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
+## Internal messaging
+
+See [Internal messaging](docs/messaging.md) for staff search, conversations, text sending, live updates, pending/sent/failed states, safe retries, reconnect/history recovery, private unread badges and acceptance checks.
+
+## Precedents and Forms folder ordering
+
+See [Precedents and Forms folder ordering](docs/template-folder-ordering.md) for the Matter Details root-folder priority and manual acceptance checks.
+
 ## Available Scripts
 
 In the project directory, you can run:
@@ -98,6 +106,10 @@ Above 400 loaded records, fixed-height virtual rows render only the viewport and
 Validation uses the production build without adding test files or manually operating the application. Manual acceptance should cover more than 400 invoices/payments, scrolling in both directions, selection across batches, all-loaded selection, filters/sort/reset, slow/failed requests with Retry, tab switches and posting followed by refresh.
 
 
+## Person contact forms
+
+Person and Organisation add/edit layouts are documented in [Person contact forms](docs/person-contact-forms.md).
+
 ## Shared document browser ordering
 
 Matter Attachments and Team Precedents use `DocumentFolders/documentSort.js` for both the left tree and right contents list, including embedded selection windows. At each folder level, ordinary folders appear first; email upload groups appear alongside files, using their source email upload date and display title. The selected Newest first/Name mode applies to both panels, to ordinary folders and to extracted email attachments. Names use natural numeric ordering (File 2 before File 10), with stable identity tie-breakers. Folder hierarchy, email expansion/protection and storage locations are unchanged. Unassigned files keep their separate tree section and follow the same sort mode.
@@ -108,3 +120,8 @@ Precedents/Forms selectors without a sort control use the same comparator in Nam
 ## Selected workflow document downloads
 
 Matter task Documents dialogs use per-document checkboxes, Select all/Clear selection and Generate & Download Selected (N). Available Precedents/Forms only can be selected, initially none. The current task checksum and selected references are posted to `/documents/generate`; the backend validates membership, preserves Admin's order and returns all completed files as base64 JSON. The client decodes all files before initiating separate downloads. Filenames retain original Admin position numbers. No ZIP, extra results popup, merged document or automatic attachment save is used. Browsers may ask permission for multiple automatic downloads; download initiation is not proof that every file was accepted. Generation errors preserve selection and start no downloads. Selection is not saved as task configuration. Deploy frontend/backend together; no database migration or new dependency is needed.
+
+## Tax invoice letterhead assignments
+
+See [Tax invoice letterhead selection](docs/tax-invoice-letterhead-selection.md)
+for multiple assignments, default fallback and deployment requirements.

@@ -305,6 +305,7 @@ const HorizontalLayout = (props) => {
                     >
                       <i className={item.icon}></i>{' '}
                       <span>{props.t(item.label)}</span>
+                      {item.badge}
                     </Link>
                   </li>
                 )
