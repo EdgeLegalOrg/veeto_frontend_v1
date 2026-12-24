@@ -307,11 +307,19 @@ const LoggedInUsers = () => {
           </CardBody>
         </Card>
 
-        <Modal isOpen={confirmOpen} toggle={() => setConfirmOpen(!confirmOpen)} centered>
-          <ModalHeader toggle={() => setConfirmOpen(false)}>
+        <Modal
+          isOpen={confirmOpen}
+          toggle={forcing ? undefined : () => setConfirmOpen(!confirmOpen)}
+          backdrop="static"
+          centered
+        >
+          <ModalHeader
+            toggle={forcing ? undefined : () => setConfirmOpen(false)}
+            className="bg-light p-3"
+          >
             Log all users off
           </ModalHeader>
-          <ModalBody>
+          <ModalBody className="p-4">
             <p className="mb-2">
               This ends every open session in your company except your own.
             </p>
@@ -325,7 +333,7 @@ const LoggedInUsers = () => {
               cached rather than run against the database on every request.
             </p>
           </ModalBody>
-          <ModalFooter>
+          <ModalFooter className="p-3">
             <Button
               color="light"
               onClick={() => setConfirmOpen(false)}
