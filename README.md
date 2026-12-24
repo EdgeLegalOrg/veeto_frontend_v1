@@ -120,3 +120,8 @@ Precedents/Forms selectors without a sort control use the same comparator in Nam
 ## Selected workflow document downloads
 
 Matter task Documents dialogs use per-document checkboxes, Select all/Clear selection and Generate & Download Selected (N). Available Precedents/Forms only can be selected, initially none. The current task checksum and selected references are posted to `/documents/generate`; the backend validates membership, preserves Admin's order and returns all completed files as base64 JSON. The client decodes all files before initiating separate downloads. Filenames retain original Admin position numbers. No ZIP, extra results popup, merged document or automatic attachment save is used. Browsers may ask permission for multiple automatic downloads; download initiation is not proof that every file was accepted. Generation errors preserve selection and start no downloads. Selection is not saved as task configuration. Deploy frontend/backend together; no database migration or new dependency is needed.
+
+## Tax invoice letterhead assignments
+
+See [Tax invoice letterhead selection](docs/tax-invoice-letterhead-selection.md)
+for multiple assignments, default fallback and deployment requirements.

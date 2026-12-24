@@ -8,7 +8,7 @@ import {
 import { TextInputField } from "pages/Edge/components/InputField";
 import Pagination from "../../Pagination";
 
-const emptyForm = { name: "", matterType: "", matterSubType: "", bankAccountId: "", image: null };
+const emptyForm = { name: "", assignments: [], siteDefault: false, bankAccountId: "", image: null };
 const maxImageBytes = 2 * 1024 * 1024;
 const imageStyle = { maxWidth: "300px", maxHeight: "90px", width: "auto", height: "auto" };
 
@@ -70,14 +70,45 @@ const TaxInvoiceLetterheadsTab = () => {
   const currentPage = Math.min(pageNo, totalPages - 1);
   const visible = letterheads.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
   const typeFor = (value) => matterTypes.find((type) => type.value === value);
-  const subTypes = typeFor(form?.matterType)?.subType || [];
+  const isAssignmentInCatalogue = (assignment) => {
+    const type = typeFor(assignment.matterType);
+    if (!type) return false;
+    if (!assignment.matterSubType) return true;
+    return (type.subType || []).some((item) => item.value === assignment.matterSubType);
+  };
+  const hasAssignment = (type, subtype = "") => form?.assignments?.some(
+    (assignment) => assignment.matterType === type && assignment.matterSubType === subtype
+  );
+  const toggleAssignment = (type, subtype = "") => setForm((previous) => {
+    const selected = previous.assignments.some(a => a.matterType === type && a.matterSubType === subtype);
+    // A type-wide assignment replaces individual selections; removing it permits specific subtypes.
+    const remaining = previous.assignments.filter(a => !(a.matterType === type
+      && (!subtype || a.matterSubType === subtype)));
+    return { ...previous, assignments: selected ? remaining : [...remaining, { matterType: type, matterSubType: subtype }] };
+  });
+  const removeAssignment = (target) => setForm((previous) => ({
+    ...previous,
+    assignments: previous.assignments.filter(
+      (a) => !(a.matterType === target.matterType && a.matterSubType === target.matterSubType)
+    ),
+  }));
+  const describeAssignment = (assignment) => {
+    const type = typeFor(assignment.matterType);
+    const subtype = type?.subType?.find(item => item.value === assignment.matterSubType);
+    return `${type?.display || assignment.matterType} — ${assignment.matterSubType ? subtype?.display || assignment.matterSubType : "All subtypes"}`;
+  };
+  const staleAssignments = (form?.assignments || []).filter((assignment) => !isAssignmentInCatalogue(assignment));
 
   const openForm = async (letterhead = emptyForm) => {
     setDialogError("");
     setForm({
       ...letterhead,
-      matterType: letterhead.matterType || "",
-      matterSubType: letterhead.matterSubType || "",
+      assignments: (letterhead.assignments || []).map((assignment) => ({
+        ...assignment,
+        matterType: assignment.matterType || "",
+        matterSubType: assignment.matterSubType || "",
+      })),
+      siteDefault: !!letterhead.siteDefault,
       image: null,
       bankAccountId: letterhead.bankAccountId ?? "",
     });
@@ -110,8 +141,8 @@ const TaxInvoiceLetterheadsTab = () => {
     setDialogError("");
     const input = new FormData();
     input.append("name", form.name.trim());
-    input.append("matterType", form.matterType);
-    input.append("matterSubType", form.matterSubType);
+    input.append("assignments", JSON.stringify(form.assignments));
+    input.append("siteDefault", form.siteDefault);
     input.append("bankAccountId", form.bankAccountId);
     if (form.image) input.append("image", form.image);
     try {
@@ -170,16 +201,15 @@ const TaxInvoiceLetterheadsTab = () => {
       {loading && <div className="p-3" role="status"><Spinner size="sm" className="me-2" />Loading letterheads…</div>}
       <Table responsive striped hover className="mb-0">
         <thead>
-          <tr><th>Name</th><th>Matter Type</th><th>Matter Subtype</th><th>Bank Details</th><th>Actions</th></tr>
+          <tr><th>Name</th><th>Matter Assignments</th><th>Site Default</th><th>Bank Details</th><th>Actions</th></tr>
         </thead>
         <tbody>
           {visible.map((letterhead) => {
-            const type = typeFor(letterhead.matterType);
             return (
               <tr key={letterhead.id}>
                 <td>{letterhead.name}</td>
-                <td>{type?.display || letterhead.matterType || "Site default"}</td>
-                <td>{type?.subType?.find((item) => item.value === letterhead.matterSubType)?.display || letterhead.matterSubType || "All"}</td>
+                <td>{letterhead.assignments?.length ? letterhead.assignments.map(describeAssignment).join("; ") : "No specific assignment"}</td>
+                <td>{letterhead.siteDefault ? "Yes" : "No"}</td>
                 <td>{banks.find((bank) => bank.id === letterhead.bankAccountId)?.bankAccountName || "Not configured"}</td>
                 <td><div className="d-flex flex-wrap gap-2">
                   <Button size="sm" outline color="primary" disabled={busy || loading} onClick={() => openPreview(letterhead)}>Preview</Button>
@@ -215,7 +245,7 @@ const TaxInvoiceLetterheadsTab = () => {
         </CardBody>
       )}
       {form && (
-        <Modal isOpen toggle={busy ? undefined : () => setForm(null)} backdrop="static" centered scrollable>
+        <Modal isOpen toggle={busy ? undefined : () => setForm(null)} backdrop="static" centered scrollable size="lg">
           <ModalHeader toggle={busy ? undefined : () => setForm(null)} className="bg-light p-3">
             {form.id ? "Edit Tax Invoice Letterhead" : "Add Tax Invoice Letterhead"}
           </ModalHeader>
@@ -225,22 +255,61 @@ const TaxInvoiceLetterheadsTab = () => {
               name="invoiceLetterheadName" label="Letterhead Name" value={form.name} required
               maxLength={200} disabled={busy} onChange={(event) => setForm({ ...form, name: event.target.value })}
             />
-            <div className="row">
-              <div className="col-md-6">
-                <TextInputField
-                  type="select" name="invoiceMatterType" label="Matter Type" value={form.matterType} disabled={busy}
-                  onChange={(event) => setForm({ ...form, matterType: event.target.value, matterSubType: "" })}
-                  optionArray={[{ label: "Site default", value: "" }, ...matterTypes.map((type) => ({ label: type.display, value: type.value }))]}
-                />
-              </div>
-              <div className="col-md-6">
-                <TextInputField
-                  type="select" name="invoiceMatterSubType" label="Matter Subtype" value={form.matterSubType} disabled={busy || !subTypes.length}
-                  onChange={(event) => setForm({ ...form, matterSubType: event.target.value })}
-                  optionArray={[{ label: "All subtypes", value: "" }, ...subTypes.map((type) => ({ label: type.display, value: type.value }))]}
-                />
-              </div>
+            <div className="mb-3">
+              <label className="d-flex align-items-center gap-2">
+                <Input type="checkbox" checked={form.siteDefault} disabled={busy}
+                  onChange={event => setForm({ ...form, siteDefault: event.target.checked })} />
+                Use as site default
+              </label>
+              <p className="form-text">Used when no matter type/subtype assignment matches. Only one active default is allowed per site.</p>
             </div>
+            <fieldset disabled={busy}>
+              <legend className="fs-6 fw-semibold">Matter Types and Subtypes</legend>
+              <p className="form-text">Select all subtypes for a type, or choose individual subtypes. Specific subtype matches take priority. Without assignments or Site default, this profile will not be used.</p>
+              <div className="border rounded p-3 overflow-auto" style={{ maxHeight: "320px" }}>
+                {staleAssignments.length > 0 && (
+                  <Alert color="warning" className="mb-3">
+                    <div className="fw-semibold mb-1">Unavailable assignments</div>
+                    <p className="small mb-2">
+                      These saved assignments are no longer available or linked in the current matter catalogue. Untick them to remove before saving, or reload the application if the catalogue was just updated.
+                    </p>
+                    {staleAssignments.map((assignment) => (
+                      <label
+                        key={`${assignment.matterType}::${assignment.matterSubType}`}
+                        className="d-flex align-items-center gap-2 mb-1"
+                      >
+                        <Input
+                          type="checkbox"
+                          checked
+                          onChange={() => removeAssignment(assignment)}
+                        />
+                        <span>{describeAssignment(assignment)}</span>
+                      </label>
+                    ))}
+                  </Alert>
+                )}
+                {matterTypes.map(type => (
+                  <div key={type.value} className="mb-3">
+                    <label className="d-flex align-items-center gap-2 fw-semibold">
+                      <Input type="checkbox" checked={!!hasAssignment(type.value)}
+                        onChange={() => toggleAssignment(type.value)} />
+                      {type.display} — All subtypes
+                    </label>
+                    <div className="ms-4">
+                      {(type.subType || []).map(subtype => (
+                        <label key={subtype.value} className="d-flex align-items-center gap-2">
+                          <Input type="checkbox" checked={!!hasAssignment(type.value) || !!hasAssignment(type.value, subtype.value)}
+                            disabled={busy || !!hasAssignment(type.value)}
+                            onChange={() => toggleAssignment(type.value, subtype.value)} />
+                          {subtype.display}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {!matterTypes.length && <p className="text-muted mb-0">Matter types are unavailable. Reload the application before assigning types.</p>}
+              </div>
+            </fieldset>
             <div className="border-top mt-4 pt-4">
               <h6>Logo</h6>
               <label className="form-label" htmlFor="invoice-letterhead-png">Letterhead Image (PNG)</label>
