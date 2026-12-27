@@ -428,6 +428,7 @@ const VerticalLayout = (props) => {
                   >
                     <i className={item.icon}></i>{" "}
                     <span>{props.t(item.label)}</span>
+                    {item.badge}
                     {item.badgeName ? (
                       <span
                         className={"badge badge-pill bg-" + item.badgeColor}

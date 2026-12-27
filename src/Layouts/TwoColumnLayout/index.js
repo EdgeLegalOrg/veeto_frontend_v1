@@ -173,9 +173,10 @@ const TwoColumnLayout = (props) => {
                                                                 onClick={item.click}
                                                                 to="#"
                                                                 subitems={item.id}
-                                                                className="nav-icon"
+                                                                className="nav-icon position-relative"
                                                                 data-bs-toggle="collapse">
                                                                 <i className={item.icon}></i>
+                                                                {item.badge ? React.cloneElement(item.badge, { compact: true }) : null}
                                                             </Link>
                                                         </li>
                                                     ) : (
@@ -183,7 +184,7 @@ const TwoColumnLayout = (props) => {
                                                             <Link
                                                                 to={item.link ? item.link : "/#"}
                                                                 subitems={item.id}
-                                                                className="nav-icon"
+                                                                className="nav-icon position-relative"
                                                                 onClick={() => {
                                                                     document.body.classList.remove("twocolumn-panel");
                                                                     const ul = document.getElementById("two-column-menu");
@@ -197,6 +198,7 @@ const TwoColumnLayout = (props) => {
                                                                 }}
                                                             >
                                                                 <i className={item.icon}></i>
+                                                                {item.badge ? React.cloneElement(item.badge, { compact: true }) : null}
                                                             </Link>
                                                         </li>
                                                     )

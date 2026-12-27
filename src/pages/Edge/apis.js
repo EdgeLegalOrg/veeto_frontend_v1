@@ -29,27 +29,63 @@ export const API = axios.create({
 });
 
 export const SESSION_TOKEN_KEY = "veetoSessionToken";
+export const SIGNED_OUT_MESSAGE_KEY = "veetoSignedOutMessage";
 
-const cleaningFunc = () => {
+const AUTH_401_EXCLUDED_PATHS = [
+  "/api/auth/signin",
+  "/api/auth/reset-password",
+  "/api/auth/update-temp-password",
+  "/api/auth/session/logout",
+  "/api/auth/session/timeout",
+];
+
+// A rejected request on these pages must not reload them.
+const SIGNED_OUT_PAGES = ["/login", "/logout", "/forgot-password", "/reset-password", "/register", "/admin-portal"];
+
+const isOnSignedOutPage = () =>
+  SIGNED_OUT_PAGES.some((page) => window.location.pathname.includes(page));
+
+let signingOut = false;
+
+const isExcludedFromForcedSignOut = (url = "") =>
+  AUTH_401_EXCLUDED_PATHS.some((path) => url.includes(path));
+
+const extractBearerToken = (headers) => {
+  if (!headers) return null;
+  const authHeader =
+    typeof headers.get === "function"
+      ? headers.get("Authorization")
+      : headers.Authorization || headers.authorization;
+  if (typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) {
+    return null;
+  }
+  return authHeader.slice(7).trim() || null;
+};
+
+const cleaningFunc = ({ reportTimeout = true } = {}) => {
   // Tell the server the session timed out before clearing anything, otherwise
   // the row stays open until the sweep closes it as merely expired and the
-  // history cannot tell a timeout from a closed browser.
+  // history cannot tell a timeout from a closed browser. Skip this on a 401
+  // so forced logouts and locked accounts keep their server-recorded reason.
   //
-  // Sent with the bare axios instance: this runs from inside the request
-  // interceptor, and going back through API here would re-enter it.
-  const sessionToken = window.localStorage.getItem(SESSION_TOKEN_KEY);
+  // Sent with the bare axios instance: this runs from inside the interceptor,
+  // and going back through API here would re-enter it.
+  if (reportTimeout) {
+    const sessionToken = window.localStorage.getItem(SESSION_TOKEN_KEY);
 
-  if (sessionToken) {
-    axios
-      .post(
-        `${API_BASE_URL}/api/auth/session/timeout?sessionToken=${encodeURIComponent(sessionToken)}`
-      )
-      .catch(() => {
-        // Best effort. The sweep closes it either way.
-      });
+    if (sessionToken) {
+      axios
+        .post(
+          `${API_BASE_URL}/api/auth/session/timeout?sessionToken=${encodeURIComponent(sessionToken)}`
+        )
+        .catch(() => {
+          // Best effort. The sweep closes it either way.
+        });
+    }
   }
 
   Cookies.remove("userJWT");
+  Cookies.remove("userId");
   window.localStorage.clear();
   window.location.href = "/";
 };
@@ -73,6 +109,29 @@ API.interceptors.request.use((req) => {
     return req;
   }
 });
+
+API.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 401 && !isExcludedFromForcedSignOut(error.config?.url)) {
+      const sentToken = extractBearerToken(error.config?.headers);
+      const currentToken = Cookies.get("userJWT");
+      // With a cookie, only a rejection of that same token counts: a late reply for an older one
+      // must not end a newer login. Without one, another tab has already signed out.
+      const rejected = currentToken ? sentToken === currentToken : !isOnSignedOutPage();
+      if (rejected && !signingOut) {
+        signingOut = true;
+        window.sessionStorage.setItem("alreadyLoggedOut", "true");
+        window.sessionStorage.setItem(
+          SIGNED_OUT_MESSAGE_KEY,
+          "You've been signed out. Please sign in again."
+        );
+        cleaningFunc({ reportTimeout: false });
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 const config = {
   headers: {

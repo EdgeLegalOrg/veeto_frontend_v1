@@ -1,3 +1,4 @@
+import PersonFormSections from "./PersonFormSections";
 import React, { useState, useEffect, useRef } from "react";
 import { useDispatch } from "react-redux";
 import "../../stylesheets/contacts.css";
@@ -634,747 +635,655 @@ function AddPerson(props) {
   return (
     <div className="">
       <form onSubmit={handleSubmit}>
-        <div className="row mt-4">
-          <div className="col-md-3">
-            <SearchableRoleDropDown
-              label="Role"
-              valueKey="roleName"
-              name="role"
-              placeholder="Role"
-              value={personDetails.role}
-              selected={personDetails.role}
-              fieldVal={personDetails.role ?? ""}
-              setDetails={setPersonDetails}
-              details={personDetails}
-              optionArray={
-                requiredFields.indexOf("role") >= 0
-                  ? roleList
-                  : [{ id: 0, roleName: "None" }, ...roleList]
-              }
-              invalid={
-                submitted && requiredFields.indexOf("role") >= 0 ? true : false
-              }
-              invalidMessage="Please select a role"
-              maxLength={fieldLength["role".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <SearchableDropDown
-              label="Gender"
-              labelId="gender-sample"
-              name="gender"
-              placeholder="Gender"
-              value={personDetails.gender}
-              setDetails={setPersonDetails}
-              details={personDetails}
-              fieldVal={personDetails.gender ?? ""}
-              optionArray={["Male", "Female", "Other"]}
-              invalid={
-                submitted && requiredFields.indexOf("gender") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please select gender"
-              maxLength={fieldLength["gender".toLowerCase()]}
-              required={requiredFields.indexOf("gender") >= 0}
-            />
-          </div>
-          <div className="col-md-3">
-            <SearchableDropDown
-              label="Salutation"
-              labelId="salutation-sample"
-              name="salutation"
-              placeholder="Salutation"
-              value={personDetails.salutation}
-              fieldVal={personDetails.salutation ?? ""}
-              optionArray={
-                requiredFields.indexOf("gender") >= 0
-                  ? [
-                      "Mr",
-                      "Ms",
-                      "Mrs",
-                      "Dr",
-                      "Prof",
-                      "Sir",
-                      "Master",
-                      "Lady",
-                      "Reverand",
-                    ]
-                  : [
-                      "None",
-                      "Mr",
-                      "Ms",
-                      "Mrs",
-                      "Dr",
-                      "Prof",
-                      "Sir",
-                      "Master",
-                      "Lady",
-                      "Reverand",
-                    ]
-              }
-              setDetails={setPersonDetails}
-              details={personDetails}
-              maxLength={fieldLength["salutation".toLowerCase()]}
-              invalid={
-                submitted && requiredFields.indexOf("salutation") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please select a salutation"
-              required={requiredFields.indexOf("salutation") >= 0}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="First Name"
-              name="firstName"
-              placeholder="First Name"
-              value={personDetails.firstName}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("firstName") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("firstName") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="First Name is required"
-              maxLength={fieldLength["firstName".toLowerCase()]}
-            />
-          </div>
-          <div className="mt-4" />
-          <div className="col-md-3">
-            <TextInputField
-              label="Middle Name"
-              name="middleName"
-              placeholder="Middle Name"
-              value={personDetails.middleName}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("middleName") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("middleName") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Middle Name is required"
-              maxLength={fieldLength["middleName".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Last Name"
-              name="lastName"
-              placeholder="Last Name"
-              value={personDetails.lastName}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("lastName") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("lastName") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Last Name is required"
-              maxLength={fieldLength["lastName".toLowerCase()]}
-            />
-          </div>
-        </div>
-        <div className="row px-3">
-          <ConflictCheckBadge name={`${personDetails.firstName || ""} ${personDetails.lastName || ""}`.trim()} />
-        </div>
-        <div className="row mt-3">
-          <div className="col-md-3">
-            <TextInputField
-              label="Home Phone"
-              name="phoneNumber1"
-              placeholder="Home Phone"
-              value={personDetails.phoneNumber1}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("phoneNumber1") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("phoneNumber1") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Home Phone is required"
-              maxLength={fieldLength["phoneNumber1".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Work Phone"
-              name="phoneNumber2"
-              placeholder="Work Phone"
-              value={personDetails.phoneNumber2}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("phoneNumber2") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("phoneNumber2") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Work Phone is required"
-              maxLength={fieldLength["phoneNumber2".toLowerCase()]}
-            />
-          </div>
-          <div className="mt-4" />
-          <div className="col-md-3">
-            <TextInputField
-              label="Fax Number"
-              name="faxNumber"
-              placeholder="Fax"
-              value={personDetails.faxNumber}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("faxNumber") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("faxNumber") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid fax number"
-              maxLength={fieldLength["faxNumber".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Mobile Number"
-              name="mobilePhoneNumber"
-              placeholder="Mobile Number"
-              state={personDetails.mobilePhoneNumber}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("mobilePhoneNumber") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("mobilePhoneNumber") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid mobile number"
-              maxLength={fieldLength["mobilePhoneNumber".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Website"
-              name="website"
-              placeholder="Website"
-              value={personDetails.website}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("website") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("website") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid website"
-              maxLength={fieldLength["website".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Email 1"
-              name="emailId1"
-              placeholder="Email 1"
-              value={personDetails.emailId1}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("emailId1") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("emailId1") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid email"
-              maxLength={fieldLength["emailId1".toLowerCase()]}
-            />
-          </div>
-          <div className="mt-4" />
-          <div className="col-md-3">
-            <SearchableCompanyDropDown
-              label="Company"
-              name="companyId"
-              // type='number'
-              placeholder="Company"
-              value={personDetails.companyId}
-              setDetails={setPersonDetails}
-              details={personDetails}
-              required={requiredFields.indexOf("companyId") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("companyId") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please select a company"
-              optionArray={
-                requiredFields.indexOf("role") >= 0
-                  ? companyList
-                  : [{ contactId: 0, companyName: "None" }, ...companyList]
-              }
-              maxLength={fieldLength["companyId".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Email 2"
-              name="emailId2"
-              placeholder="Email 2"
-              value={personDetails.emailId2}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("emailId2") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("emailId2") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid email"
-              maxLength={fieldLength["emailId2".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Place of Birth"
-              name="placeOfBirth"
-              placeholder="Place of Birth"
-              value={personDetails.placeOfBirth}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("placeOfBirth") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("placeOfBirth") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid place of birth"
-              maxLength={fieldLength["placeOfBirth".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Date of Birth"
-              type="date"
-              // autoFocus='on'
-              name="dateOfBirth"
-              placeholder="Date of Birth"
-              value={personDetails.dateOfBirth}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("dateOfBirth") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("dateOfBirth") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid date"
-            />
-          </div>
-          <div className="mt-4" />
-          <div className="col-md-3">
-            <TextInputField
-              label="Country of Birth"
-              name="countryOfBirth"
-              placeholder="Country of Birth"
-              value={personDetails.countryOfBirth}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("countryOfBirth") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("countryOfBirth") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid country"
-              maxLength={fieldLength["countryOfBirth".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="National"
-              name="nationality"
-              placeholder="Nationality"
-              value={personDetails.nationality}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("nationality") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("nationality") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter Nationality"
-              maxLength={fieldLength["nationality".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Passport Number"
-              name="passportNumber"
-              placeholder="Passport No."
-              value={personDetails.passportNumber}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("passportNumber") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("passportNumber") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid passport number"
-              maxLength={fieldLength["passportNumber".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Occupation"
-              name="occupation"
-              placeholder="Occupation"
-              value={personDetails.occupation}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("occupation") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("occupation") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid occupation"
-              maxLength={fieldLength["occupation".toLowerCase()]}
-            />
-          </div>
-          <div className="mt-4" />
-          <div className="col-md-3">
-            <TextInputField
-              label="Comments"
-              name="personComments"
-              placeholder="Comments"
-              value={personDetails.personComments}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("personComments") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("personComments") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid comment"
-              maxLength={fieldLength["personComments".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3" />
-          <div className="col-md-3" />
-          <div className="col-md-3" />
-          <div className="mt-4" />
-        </div>
-        <div className="bg-light d-flex align-items-center px-3 py-2">
-          <h5 className="mb-0">Street Address</h5>
-        </div>
-        <div className="row mt-4">
-          <div className="col-md-3">
-            <TextInputField
-              label="Address 1"
-              name="commAddress1"
-              placeholder="Address 1"
-              value={personDetails.commAddress1}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("commAddress1") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("commAddress1") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid address"
-              maxLength={fieldLength["commAddress1".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Address 2"
-              name="commAddress2"
-              placeholder="Address 2"
-              value={personDetails.commAddress2}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("commAddress2") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("commAddress2") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid address"
-              maxLength={fieldLength["commAddress2".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Address 3"
-              name="commAddress3"
-              placeholder="Address 3"
-              value={personDetails.commAddress3}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("commAddress3") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("commAddress3") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid address"
-              maxLength={fieldLength["commAddress3".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <SearchableAddressDropDown
-              name="commCity"
-              label="Suburb"
-              placeholder="Suburb"
-              selected={`${tempSearchField.commCity}${tempSearchField.commPostCode}`}
-              fieldVal={personDetails.commCity ?? ""}
-              setTempSearchField={setTempSearchField}
-              tempSearchField={tempSearchField}
-              optionArray={postalList}
-              required={requiredFields.indexOf("commCity") >= 0}
-              invalid={
-                submitted &&
-                requiredFields.indexOf("commCity".toLowerCase()) >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please select a suburb"
-              handleSelectSuburb={handleSelectSuburb}
-              maxLength={fieldLength["commCity".toLowerCase()]}
-            />
-          </div>
-          <div className="mt-4" />
-          <div className="col-md-3">
-            <SearchableState
-              name="commState"
-              label="State"
-              placeholder="State"
-              selected={tempSearchField.commState}
-              setTempSearchField={setTempSearchField}
-              tempSearchField={tempSearchField}
-              handleSelectCountryAndState={handleChangeCountryAndState}
-              fieldVal={personDetails.commState ?? ""}
-              optionArray={
-                requiredFields.indexOf("commState") >= 0
-                  ? commStates
-                  : [{ id: "NONE", stateName: "None" }, ...commStates]
-              }
-              required={requiredFields.indexOf("commState") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("commState") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please select a state"
-              maxLength={fieldLength["commState".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Post Code"
-              name="commPostCode"
-              placeholder="Post Code"
-              value={personDetails.commPostCode}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("commPostCode") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("commPostCode") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid post code"
-              maxLength={fieldLength["commPostCode".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <SearchableCountry
-              name="commCountry"
-              label="Country"
-              selected={tempSearchField.commCountry}
-              setTempSearchField={setTempSearchField}
-              tempSearchField={tempSearchField}
-              fieldVal={personDetails.commCountry ?? ""}
-              optionArray={
-                requiredFields.indexOf("commCountry") >= 0
-                  ? countries
-                  : [{ id: "NONE", countryName: "None" }, ...countries]
-              }
-              handleSelectCountryAndState={handleChangeCountryAndState}
-              required={requiredFields.indexOf("commCountry") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("commCountry") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please select a country"
-              maxLength={fieldLength["commCountry".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3" />
-          <div className="mb-4" />
-        </div>
-        <div className="bg-light d-flex align-items-center justify-content-between px-3 py-3 my-2">
-          <h5 className="mb-0">Postal Address</h5>
-          <div className="d-flex align-items-center justify-content-center">
-            <Input
-              className="mx-2"
-              type="checkbox"
-              onClick={handleMailingAddress}
-            />
-            <label className="mb-0">Same as Street Address</label>
-          </div>
-        </div>
-        <div className="row mt-4">
-          <div className="col-md-3">
-            <TextInputField
-              label="Address 1"
-              name="mailingAddress1"
-              placeholder="Address 1"
-              disabled={sameAddress}
-              value={personDetails.mailingAddress1}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("mailingAddress1") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("mailingAddress1") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid address"
-              maxLength={fieldLength["mailingAddress1".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Address 2"
-              name="mailingAddress2"
-              placeholder="Address 2"
-              disabled={sameAddress}
-              value={personDetails.mailingAddress2}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("mailingAddress2") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("mailingAddress2") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid address"
-              maxLength={fieldLength["mailingAddress2".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Address 3"
-              name="mailingAddress3"
-              placeholder="Address 3"
-              value={personDetails.mailingAddress3}
-              disabled={sameAddress}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("mailingAddress3") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("mailingAddress3") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid address"
-              maxLength={fieldLength["mailingAddress3".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <SearchableAddressDropDown
-              name="mailingCity"
-              label="Suburb"
-              placeholder="Suburb"
-              selected={`${tempSearchField.mailingCity}${tempSearchField.mailingPostCode}`}
-              fieldVal={personDetails.mailingCity ?? ""}
-              setTempSearchField={setTempSearchField}
-              tempSearchField={tempSearchField}
-              optionArray={postalList}
-              details={personDetails}
-              disabled={sameAddress}
-              sameaddress={sameAddress}
-              required={requiredFields.indexOf("mailingCity") >= 0}
-              invalid={
-                submitted &&
-                requiredFields.indexOf("mailingCity".toLowerCase()) >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please select a suburb"
-              handleSelectSuburb={handleSelectSuburb}
-              maxLength={fieldLength["mailingCity".toLowerCase()]}
-            />
-          </div>
-          <div className="mt-4" />
-          <div className="col-md-3">
-            <SearchableState
-              name="mailingState"
-              label="State"
-              placeholder="State"
-              selected={tempSearchField.mailingState}
-              setTempSearchField={setTempSearchField}
-              tempSearchField={tempSearchField}
-              details={personDetails}
-              disabled={sameAddress}
-              sameaddress={sameAddress}
-              handleSelectCountryAndState={handleChangeMailCountryAndState}
-              fieldVal={personDetails.mailingState ?? ""}
-              // optionArray={mailStates}
-              optionArray={
-                requiredFields.indexOf("mailingState") >= 0
-                  ? mailStates
-                  : [{ id: "NONE", stateName: "None" }, ...mailStates]
-              }
-              // disabled={true}
-              // value={personDetails.mailingState}
-              // onChange={handleFormChange}
-              required={requiredFields.indexOf("mailingState") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("mailingState") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please select a state"
-              maxLength={fieldLength["mailingState".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <TextInputField
-              label="Post Code"
-              name="mailingPostCode"
-              placeholder="Post Code"
-              value={personDetails.mailingPostCode}
-              disabled={sameAddress}
-              onChange={handleFormChange}
-              required={requiredFields.indexOf("mailingPostCode") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("mailingPostCode") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please enter a valid post code"
-              maxLength={fieldLength["mailingPostCode".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3">
-            <SearchableCountry
-              name="mailingCountry"
-              label="Country"
-              placeholder="Country"
-              selected={tempSearchField.mailingCountry}
-              setTempSearchField={setTempSearchField}
-              tempSearchField={tempSearchField}
-              details={personDetails}
-              disabled={sameAddress}
-              sameaddress={sameAddress}
-              handleSelectCountryAndState={handleChangeMailCountryAndState}
-              fieldVal={personDetails.mailingCountry ?? ""}
-              // optionArray={mailStates}
-              optionArray={
-                requiredFields.indexOf("mailingCountry") >= 0
-                  ? countries
-                  : [{ id: "NONE", countryName: "None" }, ...countries]
-              }
-              required={requiredFields.indexOf("mailingCountry") >= 0}
-              invalid={
-                submitted && requiredFields.indexOf("mailingCountry") >= 0
-                  ? true
-                  : false
-              }
-              invalidMessage="Please select a country"
-              maxLength={fieldLength["mailingCountry".toLowerCase()]}
-            />
-          </div>
-          <div className="col-md-3" />
-          <div className="mb-4" />
-        </div>
+        <PersonFormSections
+          conflictCheck={
+            <ConflictCheckBadge name={`${personDetails.firstName || ""} ${personDetails.lastName || ""}`.trim()} />
+          }
+          postalAddressToggle={
+            <div className="d-flex align-items-center justify-content-center">
+              <Input
+                className="mx-2"
+                type="checkbox"
+                onClick={handleMailingAddress}
+              />
+              <label className="mb-0">Same as Street Address</label>
+            </div>
+          }
+        >
+          <SearchableRoleDropDown
+            label="Role"
+            valueKey="roleName"
+            name="role"
+            placeholder="Role"
+            value={personDetails.role}
+            selected={personDetails.role}
+            fieldVal={personDetails.role ?? ""}
+            setDetails={setPersonDetails}
+            details={personDetails}
+            optionArray={
+              requiredFields.indexOf("role") >= 0
+                ? roleList
+                : [{ id: 0, roleName: "None" }, ...roleList]
+            }
+            invalid={
+              submitted && requiredFields.indexOf("role") >= 0 ? true : false
+            }
+            invalidMessage="Please select a role"
+            maxLength={fieldLength["role".toLowerCase()]}
+          />
+          <SearchableDropDown
+            label="Gender"
+            labelId="gender-sample"
+            name="gender"
+            placeholder="Gender"
+            value={personDetails.gender}
+            setDetails={setPersonDetails}
+            details={personDetails}
+            fieldVal={personDetails.gender ?? ""}
+            optionArray={["Male", "Female", "Other"]}
+            invalid={
+              submitted && requiredFields.indexOf("gender") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please select gender"
+            maxLength={fieldLength["gender".toLowerCase()]}
+            required={requiredFields.indexOf("gender") >= 0}
+          />
+          <SearchableDropDown
+            label="Salutation"
+            labelId="salutation-sample"
+            name="salutation"
+            placeholder="Salutation"
+            value={personDetails.salutation}
+            fieldVal={personDetails.salutation ?? ""}
+            optionArray={
+              requiredFields.indexOf("gender") >= 0
+                ? [
+                    "Mr",
+                    "Ms",
+                    "Mrs",
+                    "Dr",
+                    "Prof",
+                    "Sir",
+                    "Master",
+                    "Lady",
+                    "Reverand",
+                  ]
+                : [
+                    "None",
+                    "Mr",
+                    "Ms",
+                    "Mrs",
+                    "Dr",
+                    "Prof",
+                    "Sir",
+                    "Master",
+                    "Lady",
+                    "Reverand",
+                  ]
+            }
+            setDetails={setPersonDetails}
+            details={personDetails}
+            maxLength={fieldLength["salutation".toLowerCase()]}
+            invalid={
+              submitted && requiredFields.indexOf("salutation") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please select a salutation"
+            required={requiredFields.indexOf("salutation") >= 0}
+          />
+          <TextInputField
+            label="First Name"
+            name="firstName"
+            placeholder="First Name"
+            value={personDetails.firstName}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("firstName") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("firstName") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="First Name is required"
+            maxLength={fieldLength["firstName".toLowerCase()]}
+          />
+          <TextInputField
+            label="Middle Name"
+            name="middleName"
+            placeholder="Middle Name"
+            value={personDetails.middleName}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("middleName") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("middleName") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Middle Name is required"
+            maxLength={fieldLength["middleName".toLowerCase()]}
+          />
+          <TextInputField
+            label="Last Name"
+            name="lastName"
+            placeholder="Last Name"
+            value={personDetails.lastName}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("lastName") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("lastName") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Last Name is required"
+            maxLength={fieldLength["lastName".toLowerCase()]}
+          />
+          <TextInputField
+            label="Home Phone"
+            name="phoneNumber1"
+            placeholder="Home Phone"
+            value={personDetails.phoneNumber1}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("phoneNumber1") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("phoneNumber1") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Home Phone is required"
+            maxLength={fieldLength["phoneNumber1".toLowerCase()]}
+          />
+          <TextInputField
+            label="Work Phone"
+            name="phoneNumber2"
+            placeholder="Work Phone"
+            value={personDetails.phoneNumber2}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("phoneNumber2") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("phoneNumber2") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Work Phone is required"
+            maxLength={fieldLength["phoneNumber2".toLowerCase()]}
+          />
+          <TextInputField
+            label="Fax Number"
+            name="faxNumber"
+            placeholder="Fax"
+            value={personDetails.faxNumber}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("faxNumber") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("faxNumber") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid fax number"
+            maxLength={fieldLength["faxNumber".toLowerCase()]}
+          />
+          <TextInputField
+            label="Mobile Number"
+            name="mobilePhoneNumber"
+            placeholder="Mobile Number"
+            state={personDetails.mobilePhoneNumber}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("mobilePhoneNumber") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("mobilePhoneNumber") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid mobile number"
+            maxLength={fieldLength["mobilePhoneNumber".toLowerCase()]}
+          />
+          <TextInputField
+            label="Website"
+            name="website"
+            placeholder="Website"
+            value={personDetails.website}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("website") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("website") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid website"
+            maxLength={fieldLength["website".toLowerCase()]}
+          />
+          <TextInputField
+            label="Email 1"
+            name="emailId1"
+            placeholder="Email 1"
+            value={personDetails.emailId1}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("emailId1") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("emailId1") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid email"
+            maxLength={fieldLength["emailId1".toLowerCase()]}
+          />
+          <SearchableCompanyDropDown
+            label="Company"
+            name="companyId"
+            // type='number'
+            placeholder="Company"
+            value={personDetails.companyId}
+            setDetails={setPersonDetails}
+            details={personDetails}
+            required={requiredFields.indexOf("companyId") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("companyId") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please select a company"
+            optionArray={
+              requiredFields.indexOf("role") >= 0
+                ? companyList
+                : [{ contactId: 0, companyName: "None" }, ...companyList]
+            }
+            maxLength={fieldLength["companyId".toLowerCase()]}
+          />
+          <TextInputField
+            label="Email 2"
+            name="emailId2"
+            placeholder="Email 2"
+            value={personDetails.emailId2}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("emailId2") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("emailId2") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid email"
+            maxLength={fieldLength["emailId2".toLowerCase()]}
+          />
+          <TextInputField
+            label="Place of Birth"
+            name="placeOfBirth"
+            placeholder="Place of Birth"
+            value={personDetails.placeOfBirth}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("placeOfBirth") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("placeOfBirth") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid place of birth"
+            maxLength={fieldLength["placeOfBirth".toLowerCase()]}
+          />
+          <TextInputField
+            label="Date of Birth"
+            type="date"
+            // autoFocus='on'
+            name="dateOfBirth"
+            placeholder="Date of Birth"
+            value={personDetails.dateOfBirth}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("dateOfBirth") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("dateOfBirth") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid date"
+          />
+          <TextInputField
+            label="Country of Birth"
+            name="countryOfBirth"
+            placeholder="Country of Birth"
+            value={personDetails.countryOfBirth}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("countryOfBirth") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("countryOfBirth") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid country"
+            maxLength={fieldLength["countryOfBirth".toLowerCase()]}
+          />
+          <TextInputField
+            label="National"
+            name="nationality"
+            placeholder="Nationality"
+            value={personDetails.nationality}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("nationality") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("nationality") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter Nationality"
+            maxLength={fieldLength["nationality".toLowerCase()]}
+          />
+          <TextInputField
+            label="Passport Number"
+            name="passportNumber"
+            placeholder="Passport No."
+            value={personDetails.passportNumber}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("passportNumber") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("passportNumber") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid passport number"
+            maxLength={fieldLength["passportNumber".toLowerCase()]}
+          />
+          <TextInputField
+            label="Occupation"
+            name="occupation"
+            placeholder="Occupation"
+            value={personDetails.occupation}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("occupation") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("occupation") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid occupation"
+            maxLength={fieldLength["occupation".toLowerCase()]}
+          />
+          <TextInputField
+            type="textarea"
+            rows={4}
+            label="Comments"
+            name="personComments"
+            placeholder="Comments"
+            value={personDetails.personComments}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("personComments") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("personComments") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid comment"
+            maxLength={fieldLength["personComments".toLowerCase()]}
+          />
+          <TextInputField
+            label="Address 1"
+            name="commAddress1"
+            placeholder="Address 1"
+            value={personDetails.commAddress1}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("commAddress1") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("commAddress1") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid address"
+            maxLength={fieldLength["commAddress1".toLowerCase()]}
+          />
+          <TextInputField
+            label="Address 2"
+            name="commAddress2"
+            placeholder="Address 2"
+            value={personDetails.commAddress2}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("commAddress2") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("commAddress2") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid address"
+            maxLength={fieldLength["commAddress2".toLowerCase()]}
+          />
+          <TextInputField
+            label="Address 3"
+            name="commAddress3"
+            placeholder="Address 3"
+            value={personDetails.commAddress3}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("commAddress3") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("commAddress3") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid address"
+            maxLength={fieldLength["commAddress3".toLowerCase()]}
+          />
+          <SearchableAddressDropDown
+            name="commCity"
+            label="Suburb"
+            placeholder="Suburb"
+            selected={`${tempSearchField.commCity}${tempSearchField.commPostCode}`}
+            fieldVal={personDetails.commCity ?? ""}
+            setTempSearchField={setTempSearchField}
+            tempSearchField={tempSearchField}
+            optionArray={postalList}
+            required={requiredFields.indexOf("commCity") >= 0}
+            invalid={
+              submitted &&
+              requiredFields.indexOf("commCity".toLowerCase()) >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please select a suburb"
+            handleSelectSuburb={handleSelectSuburb}
+            maxLength={fieldLength["commCity".toLowerCase()]}
+          />
+          <SearchableState
+            name="commState"
+            label="State"
+            placeholder="State"
+            selected={tempSearchField.commState}
+            setTempSearchField={setTempSearchField}
+            tempSearchField={tempSearchField}
+            handleSelectCountryAndState={handleChangeCountryAndState}
+            fieldVal={personDetails.commState ?? ""}
+            optionArray={
+              requiredFields.indexOf("commState") >= 0
+                ? commStates
+                : [{ id: "NONE", stateName: "None" }, ...commStates]
+            }
+            required={requiredFields.indexOf("commState") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("commState") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please select a state"
+            maxLength={fieldLength["commState".toLowerCase()]}
+          />
+          <TextInputField
+            label="Post Code"
+            name="commPostCode"
+            placeholder="Post Code"
+            value={personDetails.commPostCode}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("commPostCode") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("commPostCode") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid post code"
+            maxLength={fieldLength["commPostCode".toLowerCase()]}
+          />
+          <SearchableCountry
+            name="commCountry"
+            label="Country"
+            selected={tempSearchField.commCountry}
+            setTempSearchField={setTempSearchField}
+            tempSearchField={tempSearchField}
+            fieldVal={personDetails.commCountry ?? ""}
+            optionArray={
+              requiredFields.indexOf("commCountry") >= 0
+                ? countries
+                : [{ id: "NONE", countryName: "None" }, ...countries]
+            }
+            handleSelectCountryAndState={handleChangeCountryAndState}
+            required={requiredFields.indexOf("commCountry") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("commCountry") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please select a country"
+            maxLength={fieldLength["commCountry".toLowerCase()]}
+          />
+          <TextInputField
+            label="Address 1"
+            name="mailingAddress1"
+            placeholder="Address 1"
+            disabled={sameAddress}
+            value={personDetails.mailingAddress1}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("mailingAddress1") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("mailingAddress1") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid address"
+            maxLength={fieldLength["mailingAddress1".toLowerCase()]}
+          />
+          <TextInputField
+            label="Address 2"
+            name="mailingAddress2"
+            placeholder="Address 2"
+            disabled={sameAddress}
+            value={personDetails.mailingAddress2}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("mailingAddress2") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("mailingAddress2") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid address"
+            maxLength={fieldLength["mailingAddress2".toLowerCase()]}
+          />
+          <TextInputField
+            label="Address 3"
+            name="mailingAddress3"
+            placeholder="Address 3"
+            value={personDetails.mailingAddress3}
+            disabled={sameAddress}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("mailingAddress3") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("mailingAddress3") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid address"
+            maxLength={fieldLength["mailingAddress3".toLowerCase()]}
+          />
+          <SearchableAddressDropDown
+            name="mailingCity"
+            label="Suburb"
+            placeholder="Suburb"
+            selected={`${tempSearchField.mailingCity}${tempSearchField.mailingPostCode}`}
+            fieldVal={personDetails.mailingCity ?? ""}
+            setTempSearchField={setTempSearchField}
+            tempSearchField={tempSearchField}
+            optionArray={postalList}
+            details={personDetails}
+            disabled={sameAddress}
+            sameaddress={sameAddress}
+            required={requiredFields.indexOf("mailingCity") >= 0}
+            invalid={
+              submitted &&
+              requiredFields.indexOf("mailingCity".toLowerCase()) >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please select a suburb"
+            handleSelectSuburb={handleSelectSuburb}
+            maxLength={fieldLength["mailingCity".toLowerCase()]}
+          />
+          <SearchableState
+            name="mailingState"
+            label="State"
+            placeholder="State"
+            selected={tempSearchField.mailingState}
+            setTempSearchField={setTempSearchField}
+            tempSearchField={tempSearchField}
+            details={personDetails}
+            disabled={sameAddress}
+            sameaddress={sameAddress}
+            handleSelectCountryAndState={handleChangeMailCountryAndState}
+            fieldVal={personDetails.mailingState ?? ""}
+            // optionArray={mailStates}
+            optionArray={
+              requiredFields.indexOf("mailingState") >= 0
+                ? mailStates
+                : [{ id: "NONE", stateName: "None" }, ...mailStates]
+            }
+            // disabled={true}
+            // value={personDetails.mailingState}
+            // onChange={handleFormChange}
+            required={requiredFields.indexOf("mailingState") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("mailingState") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please select a state"
+            maxLength={fieldLength["mailingState".toLowerCase()]}
+          />
+          <TextInputField
+            label="Post Code"
+            name="mailingPostCode"
+            placeholder="Post Code"
+            value={personDetails.mailingPostCode}
+            disabled={sameAddress}
+            onChange={handleFormChange}
+            required={requiredFields.indexOf("mailingPostCode") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("mailingPostCode") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please enter a valid post code"
+            maxLength={fieldLength["mailingPostCode".toLowerCase()]}
+          />
+          <SearchableCountry
+            name="mailingCountry"
+            label="Country"
+            placeholder="Country"
+            selected={tempSearchField.mailingCountry}
+            setTempSearchField={setTempSearchField}
+            tempSearchField={tempSearchField}
+            details={personDetails}
+            disabled={sameAddress}
+            sameaddress={sameAddress}
+            handleSelectCountryAndState={handleChangeMailCountryAndState}
+            fieldVal={personDetails.mailingCountry ?? ""}
+            // optionArray={mailStates}
+            optionArray={
+              requiredFields.indexOf("mailingCountry") >= 0
+                ? countries
+                : [{ id: "NONE", countryName: "None" }, ...countries]
+            }
+            required={requiredFields.indexOf("mailingCountry") >= 0}
+            invalid={
+              submitted && requiredFields.indexOf("mailingCountry") >= 0
+                ? true
+                : false
+            }
+            invalidMessage="Please select a country"
+            maxLength={fieldLength["mailingCountry".toLowerCase()]}
+          />
+        </PersonFormSections>
         <MatterRoleSection
           matterId={matterId}
           roleList={matterRoleList}
@@ -1403,7 +1312,7 @@ function AddPerson(props) {
           disabled={disabled}
         />
         <div
-          className="bg-light mt-2"
+          className="bg-light mt-2 person-form-actions"
           style={{
             display: "flex",
             alignItems: "center",

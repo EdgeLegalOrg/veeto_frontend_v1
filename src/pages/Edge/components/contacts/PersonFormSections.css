@@ -1,0 +1,73 @@
+.person-form-sections {
+  container-type: inline-size;
+  padding: 1rem;
+}
+
+.person-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+  margin-bottom: 1rem;
+}
+
+.person-form-field {
+  min-width: 0;
+  position: relative;
+}
+
+.person-form-field > .mb-3,
+.person-form-comments > .mb-3 {
+  margin-bottom: 0 !important;
+}
+
+.person-form-field .searchField-optionDiv {
+  width: 100%;
+  min-width: 0;
+}
+
+.person-form-comments {
+  margin-bottom: 1.5rem;
+}
+
+.person-form-comments textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.person-form-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  background: var(--vz-light, #f3f6f9);
+  padding: .75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.person-form-section-header h5 {
+  margin: 0;
+}
+
+/* Follow the screenshot's rows when space allows; stack on small screens. */
+@container (min-width: 480px) {
+  .person-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (min-width: 640px) {
+  .person-form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@container (min-width: 700px) {
+  .person-form-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.person-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border-top: 1px solid var(--vz-border-color, #e9ebec);
+  flex-wrap: wrap;
+  gap: .5rem;
+}

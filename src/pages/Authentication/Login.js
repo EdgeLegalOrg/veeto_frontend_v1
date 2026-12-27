@@ -21,7 +21,7 @@ import withRouter from "../../Components/Common/withRouter";
 import * as Yup from "yup";
 import { useFormik } from "formik";
 
-import { loginUser, userProfile, SESSION_TOKEN_KEY } from "../Edge/apis";
+import { loginUser, userProfile, SESSION_TOKEN_KEY, SIGNED_OUT_MESSAGE_KEY } from "../Edge/apis";
 import Cookies from "js-cookie";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -35,6 +35,14 @@ const Login = (props) => {
   const [passwordShow, setPasswordShow] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const signedOutMessage = window.sessionStorage.getItem(SIGNED_OUT_MESSAGE_KEY);
+    if (signedOutMessage) {
+      window.sessionStorage.removeItem(SIGNED_OUT_MESSAGE_KEY);
+      setError(signedOutMessage);
+    }
+  }, []);
   const validation = useFormik({
     // enableReinitialize : use this flag when initial values needs to be changed
     enableReinitialize: true,

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import "./style.css";
 import { createPortal } from "react-dom";
 import FolderItem from "./FolderItem";
-import { documentComparator } from "../DocumentFolders/documentSort";
+import { matterTemplateFolderComparator } from "./folderSort";
 import DocumentGenerationConfirmation from "../DocumentFolders/DocumentGenerationConfirmation";
 import TemplateErrorModal from "../TemplateErrors/TemplateErrorModal";
 import { templateErrorDetails } from "../TemplateErrors/templateErrors";
@@ -72,6 +72,13 @@ const FileDirectoryModal = ({
   const [files, setFiles] = useState([]);
   const [isFile, setIsFile] = useState(false);
   const [transformedData, setTransformedData] = useState([]);
+  // Pin only the actual Matter Details root IDs. A nested folder named General
+  // stays alphabetical, and the admin workflow document picker keeps its existing order.
+  const compareFolders = useMemo(() => matterTemplateFolderComparator(
+    !selectionMode && ["NORMAL", "LETTER", "FORM"].includes(modal?.type)
+      ? transformedData.filter((item) => !item.isFile).map((item) => item.id)
+      : [],
+  ), [transformedData, selectionMode, modal?.type]);
   const [searchTerm, setSearchTerm] = useState("");
   const [searchTermForMainContent, setSearchTermForMainContent] = useState("");
   const [templateList, setTemplateList] = useState([]);
@@ -617,7 +624,7 @@ const FileDirectoryModal = ({
                 </div>
                 <div className="file_directory_folder-directory">
                   {!reset &&
-                    [...(filteredData || [])].sort(documentComparator("NAME", { isFolder: (item) => !item.isFile })).map((folder) => (
+                    [...(filteredData || [])].sort(compareFolders).map((folder) => (
                       <FolderItem
                         key={folder.id}
                         isOpen={isOpen}
@@ -653,7 +660,7 @@ const FileDirectoryModal = ({
                       {!isFile &&
                         selected &&
                         files?.length > 0 &&
-                        [...files].sort(documentComparator("NAME", { isFolder: (item) => !item.isFile })).map((folder) => (
+                        [...files].sort(compareFolders).map((folder) => (
                           <FileItem
                             key={folder.id}
                             type={modal.type}
